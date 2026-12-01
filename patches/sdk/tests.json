@@ -7,8 +7,8 @@
       "requires": [
         "vendor/verify-agents.mjs",
         "vendor/agents.json",
-        "vendor/librechat-agents-4.2.11-ricky.3.tgz",
-        "vendor/agents-4.2.11-ricky.3.patch",
+        "vendor/librechat-agents-4.2.11-ricky.4.tgz",
+        "vendor/agents-4.2.11-ricky.4.patch",
         "package-lock.json"
       ],
       "runner": "command",

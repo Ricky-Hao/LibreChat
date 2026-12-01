@@ -115,10 +115,10 @@ index 7782b61ac1ee5da9711a37995cd58aa5933f01e1..cc1d05600d6e3de8a316ea1e539a4aa0
            executionContext,
 diff --git a/api/server/services/Endpoints/agents/mcpImages.spec.js b/api/server/services/Endpoints/agents/mcpImages.spec.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c03a53c490
+index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48b9e2042c
 --- /dev/null
 +++ b/api/server/services/Endpoints/agents/mcpImages.spec.js
-@@ -0,0 +1,1279 @@
+@@ -0,0 +1,1320 @@
 +const { createServer } = require('node:http');
 +const { once } = require('node:events');
 +const { createHash, randomUUID } = require('node:crypto');
@@ -127,7 +127,7 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +const { MongoMemoryServer } = require('mongodb-memory-server');
 +const sharp = require('sharp');
 +const { OpenAI } = require('openai');
-+const { Run } = require('@librechat/agents');
++const { GraphEvents, Run } = require('@librechat/agents');
 +const { Command } = require('@langchain/langgraph');
 +const { createModels, getRequestId, logger, tenantStorage } = require('@librechat/data-schemas');
 +const { CallToolResultSchema } = require('@modelcontextprotocol/sdk/types.js');
@@ -193,7 +193,12 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +};
 +
 +function writeResponsesStream(res, model, isFirstRequest, call, sequence = 0) {
-+  const calls = Array.isArray(call) ? call : isFirstRequest || call != null ? [call] : [];
++  let calls = [];
++  if (Array.isArray(call)) {
++    calls = call;
++  } else if (isFirstRequest || call != null) {
++    calls = [call];
++  }
 +  const items =
 +    calls.length > 0
 +      ? calls.map((fields, index) => ({
@@ -474,7 +479,7 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +    jest.restoreAllMocks();
 +  });
 +
-+  test('foreground Responses can read an original MCP image with the user-question saver attached', async () => {
++  test.each([undefined, 100])('foreground Responses MCP read (limit %s)', async (limit) => {
 +    const textTool = `status${Constants.mcp_delimiter}synthetic`;
 +    const textResult = 'Synthetic follow-up status';
 +    const callIds = [callId, 'call_text_1', 'call_read', 'call_text_2'];
@@ -486,6 +491,7 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +    config.endpoints.agents.mcpImageRead = true;
 +    config.endpoints.agents.checkpointer = mongoCheckpointer;
 +    config.endpoints.agents.capabilities.push(askTool);
++    if (limit != null) config.endpoints.all = { maxToolResultChars: limit };
 +    const createRun = jest.spyOn(Run, 'create');
 +    getEndpointModelsConfig.mockResolvedValue({ NewAPI: [responsesModel] });
 +    const mcpRequest = jest
@@ -499,19 +505,27 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +        }),
 +      );
 +    jest.replaceProperty(process, 'env', { ...process.env, PROXY: '', OPENAI_LOG: 'debug' });
-+    const diagnostics = captureDiagnostics(3);
++    const diagnostics = captureDiagnostics();
 +    const sdkDebug = jest.spyOn(console, 'debug').mockImplementation(() => {});
 +    const sdkInfo = jest.spyOn(console, 'info').mockImplementation(() => {});
 +    const conversationId = randomUUID();
-+    const toolEnd = jest.fn();
 +    const req = {
 +      user: { id: new mongoose.Types.ObjectId().toString(), role: 'USER' },
 +      config,
 +      body: { conversationId, endpoint: 'agents' },
 +      resolvedConversation: null,
-+      _agentEventActionObserver: toolEnd,
 +    };
 +    const res = { headersSent: true, writableEnded: false, write: jest.fn(), flush: jest.fn() };
++    const readCompletions = () =>
++      res.write.mock.calls.flatMap(([frame]) => {
++        const payload = frame.match(/^event: message\ndata: (.*)\n\n$/)?.[1];
++        if (payload == null) return [];
++        const { event, data } = JSON.parse(payload);
++        const call = data?.result?.tool_call;
++        return event === GraphEvents.ON_RUN_STEP_COMPLETED && call?.id === 'call_read'
++          ? [call]
++          : [];
++      });
 +    const { client, userMCPAuthMap } = await initializeClient({
 +      req,
 +      res,
@@ -532,10 +546,14 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +    client.responseMessageId = randomUUID();
 +    let ref;
 +    let sourceAttachments;
++    let receiptAtRequest;
 +    function serve(_req, response, sequence) {
 +      if (sequence === 3) {
 +        ref = imageRefOf(requests[sequence - 1].body);
 +        sourceAttachments = saveBase64Image.mock.calls.length;
++      }
++      if (sequence === 4) {
++        receiptAtRequest = readCompletions()[0]?.output;
 +      }
 +      const name = [toolKey, textTool, 'read_image', textTool][sequence - 1];
 +      const call =
@@ -574,22 +592,34 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +        expect.arrayContaining([askTool, 'read_image']),
 +      );
 +    }
-+    expect(bodies[0].tools.find(({ name }) => name === 'read_image')?.parameters).toMatchObject({
-+      type: 'object',
-+      required: ['ref'],
-+      additionalProperties: false,
++    expect(bodies[0].tools.find(({ name }) => name === 'read_image')).toMatchObject({
++      description: expect.stringContaining(
++        'Treat image_selected in history as a record of a prior selection and continue the task.',
++      ),
++      parameters: { type: 'object', required: ['ref'], additionalProperties: false },
 +    });
 +    expect(JSON.stringify(bodies[0].input).includes(prompt)).toBe(true);
 +    expect(typeof ref).toBe('string');
 +    const images = bodies.map(imageParts);
-+    expect(images.map((parts) => parts.length)).toEqual([0, 1, 0, 1, 0]);
-+    for (const index of [1, 3]) {
-+      expect(images[index][0].image_url === `data:image/png;base64,${png}`).toBe(true);
++    const included = limit == null;
++    expect(images.map((parts) => parts.length)).toEqual(
++      included ? [0, 1, 0, 1, 0] : [0, 0, 0, 0, 0],
++    );
++    if (included) {
++      for (const index of [1, 3]) {
++        expect(images[index][0].image_url === `data:image/png;base64,${png}`).toBe(true);
++        expect(
++          bodies[index].input.find(({ content }) => content?.includes(images[index][0]))?.role,
++        ).toBe('user');
++      }
++      expect(outputOf(bodies[1], callId)).toContain(`[${ref}] (tool image 1)`);
 +    }
-+    expect(String(outputOf(bodies[1], callId)).includes(`[${ref}] (tool image 1)`)).toBe(true);
-+    expect(String(outputOf(bodies[2], callId)).includes(`[${ref}]`)).toBe(true);
-+    expect(outputOf(bodies[3], 'call_read')).toBe('image_included (read image 1)');
-+    expect(outputOf(bodies[3], 'call_read').includes(ref)).toBe(false);
++    expect(outputOf(bodies[2], callId)).toContain(`[${ref}] (use read_image to view)`);
++    expect(receiptAtRequest).toBe('image_selected');
++    expect(outputOf(bodies[3], 'call_read')).toBe(
++      included ? 'image_included (read image 1)' : 'image_omitted',
++    );
++    expect(outputOf(bodies[4], 'call_read')).toBe('image_selected');
 +    expect(outputOf(bodies[4], 'call_text_2')).toBe(textResult);
 +    for (const [index, body] of bodies.entries()) {
 +      expect(body.previous_response_id).toBeUndefined();
@@ -601,9 +631,19 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +    expect(mcpRequest).toHaveBeenCalledTimes(3);
 +    expect(sourceAttachments).toBeLessThanOrEqual(1);
 +    expect(saveBase64Image.mock.calls.length).toBe(sourceAttachments);
-+    const readEvents = toolEnd.mock.calls.filter(([event]) => event.output?.name === 'read_image');
-+    expect(readEvents.every(([event]) => event.output?.artifact == null)).toBe(true);
-+    const clientPayload = JSON.stringify([readEvents, res.write.mock.calls, client.contentParts]);
++    const completions = readCompletions();
++    expect(completions).toHaveLength(1);
++    const [readCompletion] = completions;
++    expect(readCompletion).toMatchObject({
++      id: 'call_read',
++      name: 'read_image',
++      output: 'image_selected',
++      progress: 1,
++    });
++    expect(readCompletion.artifact).toBeUndefined();
++    const persistedRead = client.contentParts.find((part) => part?.tool_call?.id === 'call_read');
++    expect(persistedRead?.tool_call.output).toBe('image_selected');
++    const clientPayload = JSON.stringify([res.write.mock.calls, client.contentParts]);
 +    expect({ image: clientPayload.includes(png), ref: clientPayload.includes(ref) }).toEqual({
 +      image: false,
 +      ref: false,
@@ -725,21 +765,21 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +          call_id: sequence === 2 ? 'call_read_done' : 'call_read_paused',
 +          arguments: JSON.stringify({ ref }),
 +        };
-+        const calls =
-+          sequence === 2
-+            ? [read]
-+            : sequence === 3
-+              ? [
-+                  read,
-+                  {
-+                    name: askTool,
-+                    call_id: 'call_ask',
-+                    arguments: JSON.stringify({ questions: [{ id: 'color', question }] }),
-+                  },
-+                ]
-+              : sequence === 4 && resumePath === 'same SDK run'
-+                ? [{ ...read, call_id: 'call_read_resumed' }]
-+                : undefined;
++        let calls;
++        if (sequence === 2) {
++          calls = [read];
++        } else if (sequence === 3) {
++          calls = [
++            read,
++            {
++              name: askTool,
++              call_id: 'call_ask',
++              arguments: JSON.stringify({ questions: [{ id: 'color', question }] }),
++            },
++          ];
++        } else if (sequence === 4 && resumePath === 'same SDK run') {
++          calls = [{ ...read, call_id: 'call_read_resumed' }];
++        }
 +        writeResponsesStream(response, responsesModel, sequence === 1, calls, sequence);
 +      };
 +      const inRequest = (callback) => tenantStorage.run({ requestId: randomUUID() }, callback);
@@ -777,7 +817,7 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +      expect(sources.every((msg) => JSON.stringify(msg.artifact).includes(png))).toBe(true);
 +      expect(completedReads.length).toBeGreaterThan(0);
 +      expect(
-+        completedReads.every((msg) => msg.content === 'image_omitted' && msg.artifact == null),
++        completedReads.every((msg) => msg.content === 'image_selected' && msg.artifact == null),
 +      ).toBe(true);
 +      expect(checkpointMessages.some((msg) => msg.tool_call_id === 'call_read_paused')).toBe(false);
 +      const saverPayload = JSON.stringify([checkpointInputs, pendingInputs, saved]);
@@ -830,6 +870,7 @@ index 0000000000000000000000000000000000000000..8701969c95ce54b543da2c257665f0c0
 +        expect(resumedIds).toEqual(
 +          [callId, 'call_read_done', 'call_read_paused', 'call_ask'].sort(),
 +        );
++        expect(outputOf(resumed, 'call_read_done')).toBe('image_selected');
 +        expect(outputOf(resumed, 'call_read_paused')).toBe('image_unavailable');
 +        expect(outputOf(requests[4].body, 'call_read_resumed')).toBe('image_unavailable');
 +      }
