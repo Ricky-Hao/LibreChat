@@ -2,7 +2,7 @@
 
 状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
 
-携带本地集成候选 `4.2.11-ricky.3` 的 tarball、源码差异、来源元数据、锁文件和 Docker 接线。`api` 与 `packages/api` 通过相对 `file:` 路径显式解析同一归档。SDK 源码由 `Ricky-Hao/agents` 维护，MCP 图片的应用接线见 [mcp-images](../mcp-images/README.md)。
+携带本地集成候选 `4.2.11-ricky.4` 的 tarball、源码差异、来源元数据、锁文件和 Docker 接线。`api` 与 `packages/api` 通过相对 `file:` 路径显式解析同一归档。SDK 源码由 `Ricky-Hao/agents` 维护，MCP 图片的应用接线见 [mcp-images](../mcp-images/README.md)。
 
 依赖：无；以固定基线已有模块为前提。
 
@@ -13,13 +13,13 @@
 | 项目 | 固定来源 |
 | --- | --- |
 | SDK 上游 v4.2.11 | `690865f925800990bc8941e15fe93741b3cbd626` |
-| SDK 维护提交 | `d198944e615576f847a109f30e36699a571a4f9b` |
-| SDK 完整重放 tree | `588b32e3f19de41f037de73f8621e98e97864f54` |
-| 本地 SDK 构建源码提交与 tree | `cbc6dc91568a3e7288117627215dffc5cbd7ae0d` / `1acf624ccff7cf1c18c61bc504d3e5e57d841e10` |
-| `librechat-agents-4.2.11-ricky.3.tgz` SHA-256 | `f8e63f5fc447812be8276f5993b8a910709b2413d9b5fa18e3cc4554a688c506` |
-| SDK 源码 patch SHA-256 | `090a15d6dc45958069976bd1c16266e38db6021c355346d7ac93cdcdb11d4f11` |
+| SDK 维护提交 | `063ba6fafb7e65dc86b03d1bc1c10a6eecb65a59` |
+| SDK 完整重放 tree | `e36a7359e8b734726f35bf9c2b0b1fe22b03e778` |
+| 本地 SDK 构建源码提交与 tree | `97fd75902c8d077b1931a35f001d1b12dddc76fe` / `bcdea6c61964bae217d66cfa59c06068c452d536` |
+| `librechat-agents-4.2.11-ricky.4.tgz` SHA-256 | `253f44a18a1ec1655a96f811ed71f50abea10491d26a8a3b21e06fa25fcd2666` |
+| SDK 源码 patch SHA-256 | `88e17b29f554e43262eeb293151480bfc1cb102bd6ddefb701ce32f65f99732e` |
 
-SDK 维护仓 `tools/release.py` 完整重放补丁后生成本地 `release/v4.2.11-ricky.3`，以 Node 24.22.1、npm 11.13.0 从干净源码构建。构建树省略重放时存在的上游 GitHub workflows。此前生产消费的 `4.2.11-ricky.1` 来自 SDK `06ac16c17bcd7a75e79c01d57248f350b157676b`。应用 checkout 的 `vendor/README.md` 保存重建命令和历史来源。
+SDK 维护仓 `tools/release.py` 完整重放补丁后生成本地 `release/v4.2.11-ricky.4`，以 Node 24.22.1、npm 11.13.0 从干净源码构建。构建树省略重放时存在的上游 GitHub workflows。当前部署使用 `4.2.11-ricky.3`，来自 SDK `cbc6dc91568a3e7288117627215dffc5cbd7ae0d`。应用 checkout 的 `vendor/README.md` 保存重建命令和历史来源。
 
 旧消费接线及后续修正的 LibreChat 来源如下。
 
