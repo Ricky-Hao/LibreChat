@@ -1,31 +1,47 @@
 diff --git a/api/server/experimental.js b/api/server/experimental.js
-index fcacc7d851ccc58c869302002c57eb0d2c079e43..d89265a887bdf88caf0b6dab97f6008166df1e46 100644
+index 7e2b0ad35b6e7edbddb1cd6a05a8aebffa81be25..8f01d0efc542e62d2364ff863d1ff569f2c21aa2 100644
 --- a/api/server/experimental.js
 +++ b/api/server/experimental.js
-@@ -694,2 +694,3 @@ if (cluster.isMaster) {
+@@ -825,6 +825,7 @@ if (cluster.isMaster) {
+     app.use('/api/user', routes.user);
+     app.use('/api/search', routes.search);
      app.use('/api/messages', routes.messages);
 +    app.use('/api/message-reads', routes.messageReads);
      app.use('/api/convos', routes.convos);
+     app.use('/api/pull-requests', preAuthTenantMiddleware, routes.pullRequests);
+     app.use('/api/background-sign-in', preAuthTenantMiddleware, routes.backgroundSignIn);
 diff --git a/api/server/index.js b/api/server/index.js
-index e38945062559b446a2852228757337e12b82f7e7..783c49b93a21ebbddbddecac814f19a73627a641 100644
+index d2ddbb8d2d75e7d17d43520dc44f134ce29e04e1..0dfe1c78f073563ee4fb00b4d0597c7f925b5c2b 100644
 --- a/api/server/index.js
 +++ b/api/server/index.js
-@@ -472,2 +472,3 @@ const startServer = async () => {
+@@ -611,6 +611,7 @@ const startServer = async () => {
+   app.use('/api/user', routes.user);
+   app.use('/api/search', routes.search);
    app.use('/api/messages', routes.messages);
 +  app.use('/api/message-reads', routes.messageReads);
    app.use('/api/convos', routes.convos);
+   app.use('/api/pull-requests', preAuthTenantMiddleware, routes.pullRequests);
+   app.use('/api/background-sign-in', preAuthTenantMiddleware, routes.backgroundSignIn);
 diff --git a/api/server/routes/index.js b/api/server/routes/index.js
-index ce071e85830b22eaba3a97b9c1e4f778fd9f6d38..5dd321f5aa9c2eee87606bb699e03bd14291fe9f 100644
+index f7a81da7faedea13383810323b653643d6547ace..0d4fbb9ef0044381ac5215be1a635865eb6ac085 100644
 --- a/api/server/routes/index.js
 +++ b/api/server/routes/index.js
-@@ -17,2 +17,3 @@ const staticRoute = require('./static');
+@@ -15,6 +15,7 @@ const adminEvents = require('./admin/events');
+ const endpoints = require('./endpoints');
+ const staticRoute = require('./static');
  const messages = require('./messages');
 +const messageReads = require('./message-reads');
  const memories = require('./memories');
-@@ -90,2 +91,3 @@ module.exports = {
+ const presets = require('./presets');
+ const projects = require('./projects');
+@@ -103,6 +104,7 @@ module.exports = {
+   presets,
+   balance,
    messages,
 +  messageReads,
    memories,
+   endpoints,
+   categories,
 diff --git a/api/server/routes/message-reads.js b/api/server/routes/message-reads.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..384ea15bbc64e9908f10b8fcbfb5893d887105ec
@@ -52,10 +68,12 @@ index 0000000000000000000000000000000000000000..384ea15bbc64e9908f10b8fcbfb5893d
 +router.get('/read', createMessageReadHandler(deps, 'read'));
 +module.exports = router;
 diff --git a/api/server/routes/prompts.test.js b/api/server/routes/prompts.test.js
-index 4dd7154d30f661ec41ac9adae92a487b98a6ea6a..70decf7d5a9bd232bd3db473b7e3b554f5d79f9e 100644
+index 31eca51e46d73fe344c77c08a31075cccf276f15..558e6e37c593ec7b3bb259af26dabcd0cd09e0a3 100644
 --- a/api/server/routes/prompts.test.js
 +++ b/api/server/routes/prompts.test.js
-@@ -25,4 +25,10 @@ jest.mock('~/models', () => {
+@@ -23,8 +23,14 @@ jest.mock('~/server/services/Config', () => ({
+ 
+ jest.mock('~/models', () => {
    const mongoose = require('mongoose');
 +  const { createMessageBudgetReader, createChannelStorageConfigReader } = require('@librechat/api');
    const { createMethods } = require('@librechat/data-schemas');
@@ -66,16 +84,24 @@ index 4dd7154d30f661ec41ac9adae92a487b98a6ea6a..70decf7d5a9bd232bd3db473b7e3b554
 +    getChannelStorageConfig: channelStorageConfig.getConfig,
 +    getMCPAppMessageBudget: messageBudget.getBudget,
      removeAllPermissions: async ({ resourceType, resourceId }) => {
-@@ -36,2 +42,4 @@ jest.mock('~/models', () => {
+       const AclEntry = mongoose.models.AclEntry;
+       if (AclEntry) {
+@@ -34,6 +40,8 @@ jest.mock('~/models', () => {
+   });
+   return {
      ...methods,
 +    initializeMessageBudget: messageBudget.initialize,
 +    initializeChannelStorageConfig: channelStorageConfig.initialize,
      getRoleByName: jest.fn(),
+   };
+ });
 diff --git a/api/server/routes/skills.tenant.test.js b/api/server/routes/skills.tenant.test.js
 index 2d6e1eb3261df4e2b07fc3513dbdf590de03fdf8..3b0b63d46c1515eb2bc064c603a6c6b7a7bdc2e5 100644
 --- a/api/server/routes/skills.tenant.test.js
 +++ b/api/server/routes/skills.tenant.test.js
-@@ -54,4 +54,10 @@ jest.mock('~/models', () => {
+@@ -52,8 +52,14 @@ jest.mock('~/server/utils/getFileStrategy', () => ({
+ 
+ jest.mock('~/models', () => {
    const mongoose = require('mongoose');
 +  const { createMessageBudgetReader, createChannelStorageConfigReader } = require('@librechat/api');
    const { createMethods } = require('@librechat/data-schemas');
@@ -86,16 +112,24 @@ index 2d6e1eb3261df4e2b07fc3513dbdf590de03fdf8..3b0b63d46c1515eb2bc064c603a6c6b7
 +    getChannelStorageConfig: channelStorageConfig.getConfig,
 +    getMCPAppMessageBudget: messageBudget.getBudget,
      removeAllPermissions: async ({ resourceType, resourceId }) => {
-@@ -65,2 +71,4 @@ jest.mock('~/models', () => {
+       const AclEntry = mongoose.models.AclEntry;
+       if (AclEntry) {
+@@ -63,6 +69,8 @@ jest.mock('~/models', () => {
+   });
+   return {
      ...methods,
 +    initializeMessageBudget: messageBudget.initialize,
 +    initializeChannelStorageConfig: channelStorageConfig.initialize,
      getRoleByName: jest.fn(),
+   };
+ });
 diff --git a/api/server/routes/skills.test.js b/api/server/routes/skills.test.js
-index 3418a96278ba840637d2056018ec590bedc66c2e..ed620f0ef1f925500d6d76c820acca6e24892e54 100644
+index 629dc9780d0eb3a9279aa0975a1749e19de70079..1180562335e45c7c4334d62b563076d2eb2502a7 100644
 --- a/api/server/routes/skills.test.js
 +++ b/api/server/routes/skills.test.js
-@@ -82,4 +82,10 @@ jest.mock('~/models', () => {
+@@ -80,8 +80,14 @@ jest.mock('~/server/services/Skills/sync', () => ({
+ 
+ jest.mock('~/models', () => {
    const mongoose = require('mongoose');
 +  const { createMessageBudgetReader, createChannelStorageConfigReader } = require('@librechat/api');
    const { createMethods } = require('@librechat/data-schemas');
@@ -106,11 +140,17 @@ index 3418a96278ba840637d2056018ec590bedc66c2e..ed620f0ef1f925500d6d76c820acca6e
 +    getChannelStorageConfig: channelStorageConfig.getConfig,
 +    getMCPAppMessageBudget: messageBudget.getBudget,
      removeAllPermissions: async ({ resourceType, resourceId }) => {
-@@ -96,2 +102,4 @@ jest.mock('~/models', () => {
+       const AclEntry = mongoose.models.AclEntry;
+       if (AclEntry) {
+@@ -94,6 +100,8 @@ jest.mock('~/models', () => {
+   // suite intentionally skips to keep setup minimal.
+   return {
      ...methods,
 +    initializeMessageBudget: messageBudget.initialize,
 +    initializeChannelStorageConfig: channelStorageConfig.initialize,
      getRoleByName: jest.fn(),
+   };
+ });
 diff --git a/docs/mcp-message-reads-patch.md b/docs/mcp-message-reads-patch.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..0b5f657fc7cfb4f05f9019dd55b0aa3bf17833e2
@@ -539,13 +579,16 @@ index 0000000000000000000000000000000000000000..0b5f657fc7cfb4f05f9019dd55b0aa3b
 +- [ ] 数据库替代实现、索引计划、线上回测和性能门槛分别标明实测或未测。
 +- [ ] 变更经过独立代码复核；配套发布仅在单独授权后进行。
 diff --git a/packages/api/src/messages/index.ts b/packages/api/src/messages/index.ts
-index cac6778956ff005107d3cb7e92c67969010948c1..bb7b4db9d5fc6242504e48180029c6c0b3989886 100644
+index 5e7846f9789bc229c19c40a845a6222f85fe70de..17195dd43d54849c1afe86d0ff54b7de9365617a 100644
 --- a/packages/api/src/messages/index.ts
 +++ b/packages/api/src/messages/index.ts
-@@ -2,2 +2,3 @@ export * from './parts';
+@@ -1,5 +1,6 @@
+ export * from './parts';
  export * from './previews';
 +export * from './reads';
  export * from './page';
+ export * from './history';
+ export * from './skills';
 diff --git a/packages/api/src/messages/reads.spec.ts b/packages/api/src/messages/reads.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..91198da3bf92c5865720e5d9a513543d86b389a6
@@ -1926,10 +1969,12 @@ index 0000000000000000000000000000000000000000..9e63d09fd496afebbf11b6267b4eafc8
 +    )?.messageReads;
 +}
 diff --git a/packages/api/src/middleware/messageValidation.ts b/packages/api/src/middleware/messageValidation.ts
-index 3ff6bab12a96b364241274167426134ca438568d..73e388924ace8003a5b34a68ab34fbf5868c0803 100644
+index ae78d3ce8ca480bbcb1c37a9dc60168ccfd83ba6..804cafd05cb78b07e708e2a46d0ba25f99075329 100644
 --- a/packages/api/src/middleware/messageValidation.ts
 +++ b/packages/api/src/middleware/messageValidation.ts
-@@ -67,3 +67,7 @@ type MessageValidationLogger = {
+@@ -83,7 +83,11 @@ type MessageValidationLogger = {
+ };
+ 
  export type MessageValidationDeps = {
 -  getConvo: (userId: string, conversationId?: string) => Promise<ConversationRecord>;
 +  getConvo: (
@@ -1938,23 +1983,35 @@ index 3ff6bab12a96b364241274167426134ca438568d..73e388924ace8003a5b34a68ab34fbf5
 +    tenantId?: string | null,
 +  ) => Promise<ConversationRecord>;
    getJob: (conversationId?: string) => Promise<GenerationJobRecord>;
-@@ -80,2 +84,4 @@ export type MessageRequestValidationOptions = {
+   isPendingActionStale: (job: { pendingAction?: PendingActionRecord }) => boolean;
+   logger: MessageValidationLogger;
+@@ -96,6 +100,8 @@ export type MessageRequestValidationOptions = {
+    * before its first save stays readable to the job's owner, as the conversation read is.
+    */
    activeJobMessageRead?: boolean;
 +  /** Bounded audit reads require an explicit tenantless predicate too. */
 +  explicitTenantScope?: boolean;
  };
-@@ -164,3 +170,5 @@ export function createMessageRequestMiddleware(
+ 
+ export type MessageRequestMiddleware = {
+@@ -180,7 +186,9 @@ export function createMessageRequestMiddleware(
+     conversationId?: string,
+     options?: MessageRequestValidationOptions,
    ): Promise<MessageValidationResult> {
 -    const conversation = await deps.getConvo(req.user.id, conversationId);
 +    const conversation = await (options?.explicitTenantScope
 +      ? deps.getConvo(req.user.id, conversationId, req.user.tenantId ?? null)
 +      : deps.getConvo(req.user.id, conversationId));
  
+     if (!conversation) {
+       if (await canReadActiveJobConversation(req, conversationId, options)) {
 diff --git a/packages/data-provider/src/config.ts b/packages/data-provider/src/config.ts
-index 3d2b31979660a5e6a08d8936c77ea6dc8fe5e6a7..a97475f9aa58fdfca81a795af07d1a0973ad84b7 100644
+index cb43c3b0ebc5eb7f17fd10fffcd9e03792e16b88..bf9cb143b575e8003e0ab4a20144738d29592346 100644
 --- a/packages/data-provider/src/config.ts
 +++ b/packages/data-provider/src/config.ts
-@@ -4790,2 +4790,10 @@ export const DEFAULT_CONFIG_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+@@ -6792,6 +6792,14 @@ export const persistenceConfigSchema = z
+ /** Local APP_CONFIG retention only; eviction changes cache hits, never resolved configuration. */
+ export const DEFAULT_CONFIG_CACHE_MAX_BYTES = 16 * 1024 * 1024;
  export const DEFAULT_CONFIG_CACHE_MAX_ENTRIES = 1000;
 +/** Serialized UTF-8 JSON ceilings for the additive, owner-only stored-message reader. */
 +export const messageReadsConfigSchema = z.object({
@@ -1965,18 +2022,28 @@ index 3d2b31979660a5e6a08d8936c77ea6dc8fe5e6a7..a97475f9aa58fdfca81a795af07d1a09
 +});
 +export type TMessageReadsConfig = z.infer<typeof messageReadsConfigSchema>;
  
-@@ -4862,2 +4870,3 @@ export const configSchema = z.object({
+ export const serverReadinessChecksSchema = z
+   .object({
+@@ -7251,6 +7259,7 @@ export const configSchema = z.object({
+   toolCallPreviews: toolCallPreviewsConfigSchema.default(() =>
+     toolCallPreviewsConfigSchema.parse({}),
    ),
 +  messageReads: messageReadsConfigSchema.default(() => messageReadsConfigSchema.parse({})),
    includedTools: z.array(z.string()).optional(),
+   filteredTools: z.array(z.string()).optional(),
+   mcpServers: MCPServersSchema.optional(),
 diff --git a/packages/data-provider/src/index.ts b/packages/data-provider/src/index.ts
-index 7c619f27019cf79aaa3326c394bfd57d16be17f9..6e17cbeeb5a47e6cab91e5bf3945a325ea111710 100644
+index 3a0655756d444e552c4a4ce7e7be3dc7b27d9532..fa30e6985fc07b25eb768903120ac1bf2431422c 100644
 --- a/packages/data-provider/src/index.ts
 +++ b/packages/data-provider/src/index.ts
-@@ -16,2 +16,3 @@ export * from './messages';
+@@ -14,6 +14,7 @@ export * from './resolve-llm-delivery-path';
+ /* messages  */
+ export * from './messages';
  export * from './previews';
 +export * from './messageReads';
  export * from './errors';
+ /* run steps */
+ export * from './runSteps';
 diff --git a/packages/data-provider/src/messageReads.ts b/packages/data-provider/src/messageReads.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3e46dbf82e8a298a96c4cf0e0a2c9e78a4ba2c32
@@ -1990,23 +2057,33 @@ index 0000000000000000000000000000000000000000..3e46dbf82e8a298a96c4cf0e0a2c9e78
 +export type MessageReadBodyField = 'text' | 'entry' | 'args' | 'output';
 +export type MessageReadOperation = 'list' | 'content' | 'read';
 diff --git a/packages/data-schemas/src/app/service.ts b/packages/data-schemas/src/app/service.ts
-index 9bc94265c0fcedf41a086d654ccf55d0aa497145..676bf5d6441e1eeb432b0524506f438349ce5277 100644
+index e4df8b2b4fe2050ad2a95e231a62895fc810ff1f..85832d10cbd98abe44021e129b6f1251b67c6e3d 100644
 --- a/packages/data-schemas/src/app/service.ts
 +++ b/packages/data-schemas/src/app/service.ts
-@@ -8,2 +8,3 @@ import {
+@@ -7,6 +7,7 @@ import {
+   filtersConfigSchema,
+   conversationListConfigSchema,
    toolCallPreviewsConfigSchema,
 +  messageReadsConfigSchema,
    hasActiveFiltersConfig,
-@@ -254,2 +255,3 @@ export const AppService = async (params?: {
+   getConfigDefaults,
+   langfuseConfigSchema,
+@@ -265,6 +266,7 @@ export const AppService = async (params?: {
+     credentials: { writeFormat: config.credentials?.writeFormat ?? 'v3' },
+     conversationList: loadConversationListConfig(config),
      toolCallPreviews: loadToolCallPreviewsConfig(config),
 +    messageReads: messageReadsConfigSchema.parse(config.messageReads ?? {}),
    };
+ 
+   const agentsDefaults = agentsConfigSetup(config);
 diff --git a/packages/data-schemas/src/index.ts b/packages/data-schemas/src/index.ts
-index 34b2a9c5051e13c70b122e2fb8c7fa0fe452c20e..858378fc8437ea42ee85b28de26b8cf12dc645f7 100644
+index 47f5c7c692f375841f0532a733d10450175669d9..1b40824a83113bad0aa59e9af3b3cc70a332431c 100644
 --- a/packages/data-schemas/src/index.ts
 +++ b/packages/data-schemas/src/index.ts
-@@ -12,2 +12,8 @@ export * from './schema';
+@@ -11,6 +11,12 @@ export * from './crypto';
+ export * from './schema';
  export * from './utils';
+ export * from './roles/changes';
 +export type {
 +  BoundedMessageMethods,
 +  MessageReadRow,
@@ -2014,28 +2091,48 @@ index 34b2a9c5051e13c70b122e2fb8c7fa0fe452c20e..858378fc8437ea42ee85b28de26b8cf1
 +  MessageReadPageInput,
 +} from './methods/messageReads';
  export { createModels } from './models';
+ export { isArtifactCursor } from './methods/exhibit/read';
+ export { hasLiveEmbed, isSafeArtifactPath, NO_ARTIFACT_CALLS } from './methods/exhibit/manifest';
 diff --git a/packages/data-schemas/src/methods/message.ts b/packages/data-schemas/src/methods/message.ts
-index 310b243f8319272127dfc0c5ca059a2ba6ae5d38..a790a41e8ec33576a108858c931e781bd9913157 100644
+index a6d289915151b47e290359122c0b47ea31746074..31f6746b139cbf4f2b5451d262f8cd421c4a04ff 100644
 --- a/packages/data-schemas/src/methods/message.ts
 +++ b/packages/data-schemas/src/methods/message.ts
-@@ -12,2 +12,3 @@ import type { ISubagentContentChunk } from '~/models/subagentContent';
- import type { AppConfig, IConversation, IMessage } from '~/types';
+@@ -32,6 +32,7 @@ import type { AppConfig, IContextEntry, IConversation, IMessage } from '~/types'
+ import type { SchemaWithMeiliMethods } from '~/models/plugins/mongoMeili';
+ import type { ISubagentContentChunk } from '~/models/subagentContent';
+ import type { CheckpointReservation } from './checkpointPublication';
 +import type { BoundedMessageMethods } from './messageReads';
- import { createChatExpirationDate, createTempChatExpirationDate } from '~/utils/tempChatRetention';
-@@ -18,2 +19,3 @@ import { SERVER_AUTHORED_MESSAGE_FILTER } from '~/utils/authored';
+ import type { FixedScheduleWrites } from './fixedSchedule';
+ import type { GenerationTarget } from './generationFence';
+ import type { FileReferences } from './fileReferences';
+@@ -58,6 +59,7 @@ import { createCheckpointWriter } from './checkpointPublication';
+ import { sharedFileIds, getMessagesUpToTarget } from './share';
  import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
+ import { holdFiles, holdRows, holdScope } from './fileHolds';
 +import { createBoundedMessageMethods } from './messageReads';
- import { tenantStorage } from '~/config/tenantContext';
-@@ -754,3 +756,3 @@ export interface PrivateTextRead {
+ import { createConversationRetention } from './retention';
+ import { hideTrashedMessageFiles } from './messageFiles';
+ import { CLIENT_MESSAGE_SELECT } from './messageSelect';
+@@ -936,7 +938,7 @@ interface MessageSaveMetadata {
+   contextUpdates?: IContextEntry[];
+ }
  
 -export interface MessageMethods {
 +export interface MessageMethods extends BoundedMessageMethods {
-   getPersistedPrivateTextId(
-@@ -1827,2 +1829,3 @@ export function createMessageMethods(
+   settleCompactionSnapshot(
+     job: {
+       streamId: string;
+@@ -2488,6 +2490,7 @@ export function createMessageMethods(
+             $set: {
+               'content.$[part].tool_call.backgroundTask.resultClaim': backgroundTask.resultClaim,
              },
 +            $inc: { __v: 1 },
            },
-@@ -2445,3 +2448,6 @@ export function createMessageMethods(
+           {
+             arrayFilters: [
+@@ -3117,7 +3120,10 @@ export function createMessageMethods(
+            * touches only them instead of re-emitting the whole content array, and
+            * needs no read-modify-write. Amazon DocumentDB rejects the
             * aggregation-pipeline form this replaces. */
 -          { $set: { 'content.$[part].tool_call.backgroundTask.resultClaim': claimStamp } },
 +          {
@@ -2043,19 +2140,33 @@ index 310b243f8319272127dfc0c5ca059a2ba6ae5d38..a790a41e8ec33576a108858c931e781b
 +            $inc: { __v: 1 },
 +          },
            {
-@@ -2501,2 +2507,3 @@ export function createMessageMethods(
+             returnDocument: 'after',
+             projection: { content: 1 },
+@@ -3173,6 +3179,7 @@ export function createMessageMethods(
+         },
+         {
            $set: { 'content.$[part].tool_call.backgroundTask.resultClaim.receiptReconciled': true },
 +          $inc: { __v: 1 },
          },
-@@ -2570,3 +2577,3 @@ export function createMessageMethods(
+         {
+           arrayFilters: [
+@@ -3242,7 +3249,7 @@ export function createMessageMethods(
+      * `$ifNull` no-op'd — a legacy row with no array simply has no claims. */
+     const updated = await Message.findOneAndUpdate(
        { user: userId, conversationId, messageId, content: { $type: 'array' } },
 -      { $unset: { 'content.$[part].tool_call.backgroundTask.resultClaim': 1 } },
 +      { $unset: { 'content.$[part].tool_call.backgroundTask.resultClaim': 1 }, $inc: { __v: 1 } },
        {
-@@ -4476,2 +4483,3 @@ export function createMessageMethods(
+         returnDocument: 'after',
+         projection: { content: 1 },
+@@ -5754,6 +5761,7 @@ export function createMessageMethods(
+ 
+   return {
      hasPersistedPrivateText,
 +    ...createBoundedMessageMethods(mongoose),
      getPersistedPrivateTextId,
+     getPrivateMessageTexts,
+     saveMessage: createCheckpointWriter(mongoose, saveMessage, deps.saveSession),
 diff --git a/packages/data-schemas/src/methods/messageReads.spec.ts b/packages/data-schemas/src/methods/messageReads.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ab1570e16b9c06500af3c6220cde299c8b73c54c
@@ -2811,19 +2922,27 @@ index 0000000000000000000000000000000000000000..8a47bc4bf094c7e4ba6b843fd6ec39bd
 +  };
 +}
 diff --git a/packages/data-schemas/src/schema/message.ts b/packages/data-schemas/src/schema/message.ts
-index c3bea011987950a777ee61cf01d75e20ba05ba57..f2eb5ed5fe88bb0db5bbe4b7f8c39e1520d1fce3 100644
+index d002aa09cf85e3f87a88edfe2f9dd919b3c5c479..1c0e2418e2ca3d0f8ffe0b5a086c014b0f0d88aa 100644
 --- a/packages/data-schemas/src/schema/message.ts
 +++ b/packages/data-schemas/src/schema/message.ts
-@@ -367,2 +367,4 @@ messageSchema.index({
+@@ -471,6 +471,8 @@ messageSchema.index({
+  * the sort back into memory for them.
+  */
  messageSchema.index({ conversationId: 1, user: 1, createdAt: 1, _id: 1 });
 +messageSchema.index({ conversationId: 1, user: 1, createdAt: 1, messageId: 1 });
 +messageSchema.index({ conversationId: 1, user: 1, updatedAt: 1, messageId: 1 });
  
+ /** Bounds direct-child lookups when an interactive send follows an automatic wake-up. */
+ messageSchema.index({ conversationId: 1, user: 1, parentMessageId: 1 });
 diff --git a/packages/data-schemas/src/types/app.ts b/packages/data-schemas/src/types/app.ts
-index 6c89458e06d8d7e74437f505450c438e9bfa7a98..e0a581da742806121a5c949e16ac6ab5c4d2301c 100644
+index fd45a9ef031151fd8c1604152456c259b1bbc9f4..5d82a9b0b1e767129387d0633c2808b8bc44be8f 100644
 --- a/packages/data-schemas/src/types/app.ts
 +++ b/packages/data-schemas/src/types/app.ts
-@@ -145,2 +145,3 @@ export interface AppConfig {
+@@ -159,6 +159,7 @@ export interface AppConfig {
+   conversationList?: TConversationListConfig;
+   /** Bounds for the tool-call previews sent on conversation loads */
    toolCallPreviews?: TToolCallPreviewsConfig;
 +  messageReads?: TCustomConfig['messageReads'];
    /** Processed model specifications */
+   modelSpecs?: TCustomConfig['modelSpecs'];
+   /** Available tools */

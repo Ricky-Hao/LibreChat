@@ -1,16 +1,18 @@
 diff --git a/api/app/clients/tools/util/fileSearch.js b/api/app/clients/tools/util/fileSearch.js
-index e58874f311ea9beffecaaa9045c79145c5d654ab..1cab0ccb5fbbd4e71a82314a99f61de8d17d2346 100644
+index f9294a528fe508269276a721e03a76da78b317e9..02ef915503bdeca508123399306becd0b9a4f5f3 100644
 --- a/api/app/clients/tools/util/fileSearch.js
 +++ b/api/app/clients/tools/util/fileSearch.js
-@@ -1,28 +1,16 @@
+@@ -1,30 +1,16 @@
  const axios = require('axios');
  const { logger } = require('@librechat/data-schemas');
 -const { tool } = require('@librechat/agents/langchain/tools');
  const {
+-  toSearchFile,
    logAxiosError,
    selectFileCitationSources,
-   generateShortLivedToken,
+   generateRagToken,
 -  executeFileSearchQuery,
+-  formatFileSearchContext,
 +  createFileSearchTool: createSearchTool,
 +  fileSearchJsonSchema,
 +  primeFileSearchFiles,
@@ -34,7 +36,7 @@ index e58874f311ea9beffecaaa9045c79145c5d654ab..1cab0ccb5fbbd4e71a82314a99f61de8
  /**
   *
   * @param {Object} options
-@@ -36,52 +24,12 @@ const fileSearchJsonSchema = {
+@@ -38,40 +24,12 @@ const fileSearchJsonSchema = {
   * }>}
   */
  const primeFiles = async (options) => {
@@ -62,28 +64,16 @@ index e58874f311ea9beffecaaa9045c79145c5d654ab..1cab0ccb5fbbd4e71a82314a99f61de8
 -
 -  dbFiles = dbFiles.concat(resourceFiles);
 -
--  let toolContext = `- Note: Semantic search is available through the ${Tools.file_search} tool but no files are currently loaded. Request the user to upload documents to search through.`;
--
 -  const files = [];
 -  for (let i = 0; i < dbFiles.length; i++) {
 -    const file = dbFiles[i];
 -    if (!file) {
 -      continue;
 -    }
--    if (i === 0) {
--      toolContext = `- Note: Use the ${Tools.file_search} tool to find relevant information within:`;
--    }
--    toolContext += `\n\t- ${file.filename}${
--      agentResourceIds.has(file.file_id) ? '' : ' (just attached by user)'
--    }`;
--    files.push({
--      file_id: file.file_id,
--      filename: file.filename,
--      fromAgent: agentResourceIds.has(file.file_id),
--    });
+-    files.push(toSearchFile(file, agentResourceIds));
 -  }
 -
--  return { files, toolContext };
+-  return { files, toolContext: formatFileSearchContext(dbFiles, agentResourceIds) };
 +  return primeFileSearchFiles({
 +    ...options,
 +    ragApiUrl: process.env.RAG_API_URL,
@@ -93,7 +83,7 @@ index e58874f311ea9beffecaaa9045c79145c5d654ab..1cab0ccb5fbbd4e71a82314a99f61de8
  };
  
  /**
-@@ -101,42 +49,19 @@ const createFileSearchTool = async ({
+@@ -91,42 +49,19 @@ const createFileSearchTool = async ({
    fileCitations = false,
    appConfig,
  }) => {
@@ -108,7 +98,7 @@ index e58874f311ea9beffecaaa9045c79145c5d654ab..1cab0ccb5fbbd4e71a82314a99f61de8
 -        appConfig,
 -        ragApiUrl: process.env.RAG_API_URL,
 -        httpClient: axios,
--        generateShortLivedToken,
+-        generateToken: generateRagToken,
 -        logAxiosError,
 -        selectFileCitationSources,
 -        logger,
@@ -141,7 +131,7 @@ index e58874f311ea9beffecaaa9045c79145c5d654ab..1cab0ccb5fbbd4e71a82314a99f61de8
 +    appConfig,
 +    ragApiUrl: process.env.RAG_API_URL,
 +    httpClient: axios,
-+    generateShortLivedToken,
++    generateToken: generateRagToken,
 +    logAxiosError,
 +    selectFileCitationSources,
 +    logger,
@@ -149,23 +139,11 @@ index e58874f311ea9beffecaaa9045c79145c5d654ab..1cab0ccb5fbbd4e71a82314a99f61de8
  };
  
  module.exports = { createFileSearchTool, primeFiles, fileSearchJsonSchema };
-diff --git a/api/server/services/Endpoints/agents/initialize.js b/api/server/services/Endpoints/agents/initialize.js
-index 46e6fd07cc724f6242b53b0c07d4076d256aff0f..aac5ba6bc42e1ee5371fc811741885d42ea270e2 100644
---- a/api/server/services/Endpoints/agents/initialize.js
-+++ b/api/server/services/Endpoints/agents/initialize.js
-@@ -2027,6 +2027,7 @@ const initializeClientWithProvider = async ({
-     filterFiles: filterFilesByAgentAccess,
-     listPublications: db.listRunArtifacts,
-     provisioning: {
-+      ragApiUrl: process.env.RAG_API_URL,
-       fileStorage: getFileStorage(),
-       provisionToCodeEnv,
-       provisionToVectorDB,
 diff --git a/api/server/services/Files/provisionCallback.js b/api/server/services/Files/provisionCallback.js
-index 5c55f37403ea79dd24a55aa17b4be7bd515e4ac3..5c3c6fc67d59645c72572bfe5fc318a50d24b196 100644
+index 4ad07bfdd5084bd3678a644abdf3c4219c05c482..2dbdbb8dd3bdc35fa21916b44c51d1ce72429a09 100644
 --- a/api/server/services/Files/provisionCallback.js
 +++ b/api/server/services/Files/provisionCallback.js
-@@ -13,6 +13,7 @@ function createProvisionFilesCallback({
+@@ -18,6 +18,7 @@ function createProvisionFilesCallback({
  }) {
    return createCallback({
      req,
@@ -173,54 +151,60 @@ index 5c55f37403ea79dd24a55aa17b4be7bd515e4ac3..5c3c6fc67d59645c72572bfe5fc318a5
      agentToolContexts,
      resolvePrimaryAgentId,
      resolveExecutionContext,
+diff --git a/api/server/services/Files/runFiles.js b/api/server/services/Files/runFiles.js
+index c2d3801418b445b0cb357ad226f288c49a8e8385..4929e5dbe3b9a7cf2902c581e3c5cb791d089b17 100644
+--- a/api/server/services/Files/runFiles.js
++++ b/api/server/services/Files/runFiles.js
+@@ -38,6 +38,7 @@ function createRunFileBindings(run) {
+     audit: (event) => logger.info('[agents:run-files]', event),
+     listPublications: db.listRunArtifacts,
+     provisioning: {
++      ragApiUrl: process.env.RAG_API_URL,
+       fileStorage: getFileStorage(),
+       uploadRegistry: getUploadRegistry,
+       provisionToCodeEnv,
 diff --git a/api/server/services/ToolService.js b/api/server/services/ToolService.js
-index 6847f8cf6bcd5403ff9b2b1b26ca90bb81e72c39..5851feb1369c837e885f0668f78aab86c3682523 100644
+index 1525df79a03f42975ba8e47cb1901c304a2c8a87..cf5789f5d5c87c642c5e1a7acc8f73ed73c5b811 100644
 --- a/api/server/services/ToolService.js
 +++ b/api/server/services/ToolService.js
-@@ -1408,6 +1408,7 @@ async function loadToolDefinitionsWrapper({
-       userId: req.user.id,
-       agentId: agent.id,
-       tools: defsFilteredTools,
-+      ragApiUrl: process.env.RAG_API_URL,
-       githubCompareEnabled: appConfig?.githubCompare?.enabled,
-       toolOptions: agent.tool_options,
-       deferredToolsEnabled,
-@@ -1506,6 +1507,7 @@ async function loadToolDefinitionsWrapper({
-           userId: req.user.id,
-           agentId: agent.id,
-           tools: defsFilteredTools,
-+          ragApiUrl: process.env.RAG_API_URL,
-           githubCompareEnabled: appConfig?.githubCompare?.enabled,
-           toolOptions: agent.tool_options,
-           deferredToolsEnabled,
+@@ -944,6 +944,7 @@ async function loadToolDefinitionsWrapper({
+         userId: req.user.id,
+         agentId: agent.id,
+         tools,
++        ragApiUrl: process.env.RAG_API_URL,
+         githubCompareEnabled: appConfig?.githubCompare?.enabled,
+         toolOptions: agent.tool_options,
+         deferredToolsEnabled,
 diff --git a/api/test/app/clients/tools/util/fileSearch.test.js b/api/test/app/clients/tools/util/fileSearch.test.js
-index b1a44115d63078f382c72be820a64cec1dcf5b1a..522c895ac87e700fb80697922efb231283edd453 100644
+index e4005670bc47eb2ce0ed7705b29b17ae8ff0d5ad..b689b54e4d486abc7043f6683e2bd64656254f49 100644
 --- a/api/test/app/clients/tools/util/fileSearch.test.js
 +++ b/api/test/app/clients/tools/util/fileSearch.test.js
-@@ -3,13 +3,19 @@ const { ResourceType } = require('librechat-data-provider');
- 
+@@ -4,18 +4,18 @@ const { ResourceType } = require('librechat-data-provider');
  jest.mock('axios');
  jest.mock('@librechat/api', () => {
--  const { selectFileCitationSources, executeFileSearchQuery } =
--    jest.requireActual('@librechat/api');
-+  const {
-+    selectFileCitationSources,
+   const {
+-    toSearchFile,
+     selectFileCitationSources,
+-    executeFileSearchQuery,
+-    formatFileSearchContext,
 +    createFileSearchTool,
 +    fileSearchJsonSchema,
 +    primeFileSearchFiles,
-+  } = jest.requireActual('@librechat/api');
+   } = jest.requireActual('@librechat/api');
    return {
-     generateShortLivedToken: jest.fn(),
+-    toSearchFile,
+     generateRagToken: jest.fn(),
      logAxiosError: jest.fn(),
      selectFileCitationSources,
 -    executeFileSearchQuery,
+-    formatFileSearchContext,
 +    createFileSearchTool,
 +    fileSearchJsonSchema,
 +    primeFileSearchFiles,
    };
  });
  
-@@ -34,6 +40,7 @@ const { generateShortLivedToken } = require('@librechat/api');
+@@ -40,6 +40,7 @@ const { generateRagToken } = require('@librechat/api');
  
  describe('fileSearch.js - agent file authorization', () => {
    it('uses the permission resource type established by the calling route', async () => {
@@ -228,16 +212,16 @@ index b1a44115d63078f382c72be820a64cec1dcf5b1a..522c895ac87e700fb80697922efb2312
      const { getFiles } = require('~/models');
      const { filterFilesByAgentAccess } = require('~/server/services/Files/permissions');
      const files = [{ file_id: 'owner-file', filename: 'owner.pdf', user: 'agent-owner' }];
-@@ -112,7 +119,7 @@ describe('fileSearch.js - tuple return validation', () => {
+@@ -118,7 +119,7 @@ describe('fileSearch.js - tuple return validation', () => {
        expect(result[1]).toBeUndefined();
      });
  
 -    it('should return tuple when no valid results found', async () => {
 +    it('fails clearly when the RAG service cannot be queried', async () => {
-       generateShortLivedToken.mockReturnValue('mock-jwt-token');
+       generateRagToken.mockReturnValue('mock-jwt-token');
        axios.post.mockRejectedValue(new Error('API Error'));
  
-@@ -121,12 +128,9 @@ describe('fileSearch.js - tuple return validation', () => {
+@@ -127,12 +128,9 @@ describe('fileSearch.js - tuple return validation', () => {
          files: [{ file_id: 'file-1', filename: 'test.pdf' }],
        });
  
@@ -254,18 +238,18 @@ index b1a44115d63078f382c72be820a64cec1dcf5b1a..522c895ac87e700fb80697922efb2312
    });
  
 diff --git a/packages/api/src/agents/files/host.spec.ts b/packages/api/src/agents/files/host.spec.ts
-index 51bffaa8650e4520eaea021328176828019edcd2..ba5665114037f7f57d27ce6fd78a362bbd136cc6 100644
+index f43bd58ea05445ca3bdb23f2778247eb06d8e727..df3dfc4b3cf4f1af2c84ae0ea438a33ee2e259d2 100644
 --- a/packages/api/src/agents/files/host.spec.ts
 +++ b/packages/api/src/agents/files/host.spec.ts
-@@ -76,6 +76,7 @@ function harness(
-     setup?: TFile[];
+@@ -79,6 +79,7 @@ function harness(
+     maxFiles?: number;
      hasEntityEmbeddings?: jest.Mock;
      adoptLegacySearchEmbeddings?: jest.Mock;
 +    ragApiUrl?: string | null;
    } = {},
  ) {
    const input = options.inputs ?? [file('input')];
-@@ -214,6 +215,8 @@ function harness(
+@@ -226,6 +227,8 @@ function harness(
      validateMessages: jest.fn(),
      encodeMessages,
      provisioning: {
@@ -274,7 +258,7 @@ index 51bffaa8650e4520eaea021328176828019edcd2..ba5665114037f7f57d27ce6fd78a362b
        fileStorage: {
          recovery: createFileProvisionRecovery(),
          acquireFileProvision: jest.fn(async () => true),
-@@ -293,6 +296,28 @@ function harness(
+@@ -305,6 +308,28 @@ function harness(
  describe('run file execution host', () => {
    afterEach(() => jest.restoreAllMocks());
  
@@ -304,20 +288,20 @@ index 51bffaa8650e4520eaea021328176828019edcd2..ba5665114037f7f57d27ce6fd78a362b
      ['file_search', { file_search: { citations: ['document'] } }],
      ['web_search', { web_search: { results: ['page'] } }],
 diff --git a/packages/api/src/agents/files/host.ts b/packages/api/src/agents/files/host.ts
-index 5cd8f2aad9e646546b22198c904d2fadedf72382..8e42621652a5555832e92a18f4293f247d9d5995 100644
+index 7220ecfeb8939c543385b21ff278e883dec9febf..d5ee9437876fcd870b0af32931982d9861251578 100644
 --- a/packages/api/src/agents/files/host.ts
 +++ b/packages/api/src/agents/files/host.ts
-@@ -107,6 +107,7 @@ export function createRunFileHost<TContext extends RunFileToolContext>({
+@@ -108,6 +108,7 @@ export function createRunFileHost<TContext extends RunFileToolContext>({
    audit?: RunFileSessionDeps['audit'];
    provisioning: Pick<
      ProvisionCallbackDeps,
 +    | 'ragApiUrl'
      | 'fileStorage'
+     | 'uploadRegistry'
      | 'provisionToCodeEnv'
-     | 'provisionToVectorDB'
 diff --git a/packages/api/src/agents/handlers.ptcFiles.spec.ts b/packages/api/src/agents/handlers.ptcFiles.spec.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..281512994cbdf077f8c1151f1ff6691d8b839cda
+index 0000000000000000000000000000000000000000..e735de810bc1da987ea044ed178c5c2f50602208
 --- /dev/null
 +++ b/packages/api/src/agents/handlers.ptcFiles.spec.ts
 @@ -0,0 +1,380 @@
@@ -502,7 +486,7 @@ index 0000000000000000000000000000000000000000..281512994cbdf077f8c1151f1ff6691d
 +        ...(resource?.file_ids ?? []).map((file_id) => ({ file_id, fromAgent: true })),
 +      ],
 +      httpClient: axios,
-+      generateShortLivedToken: () => 'fixture',
++      generateToken: () => 'fixture',
 +      logAxiosError: () => '',
 +      selectFileCitationSources,
 +      logger: { debug: jest.fn() },
@@ -702,10 +686,10 @@ index 0000000000000000000000000000000000000000..281512994cbdf077f8c1151f1ff6691d
 +  expect(h.context.provisionState?.vectorDBFiles).toHaveLength(2);
 +});
 diff --git a/packages/api/src/agents/handlers.ts b/packages/api/src/agents/handlers.ts
-index c30537c77c157d45b26ed1feec325c02836da1d5..58c273067150c37b0c6fb6cc733e828cecf546cb 100644
+index 4c3a5d36c8d9b7feba72626143fafbac56f9315b..67b2855b7f377e7a03f849a06c38bcc8aa2b803d 100644
 --- a/packages/api/src/agents/handlers.ts
 +++ b/packages/api/src/agents/handlers.ts
-@@ -7631,6 +7631,51 @@ export function createToolExecuteHandler(handlerOptions: ToolExecuteOptions): Ev
+@@ -8285,6 +8285,51 @@ export function createToolExecuteHandler(handlerOptions: ToolExecuteOptions): Ev
                          const eligiblePtcToolMap = new Map(
                            [...(ptcToolMap ?? toolMap)].filter(([name]) => eligibleNames.has(name)),
                          );
@@ -758,10 +742,10 @@ index c30537c77c157d45b26ed1feec325c02836da1d5..58c273067150c37b0c6fb6cc733e828c
                           * own, so the only record of what the program did is
                           * this trace. `invoke` is the single seam every inner
 diff --git a/packages/api/src/files/provision/callback.spec.ts b/packages/api/src/files/provision/callback.spec.ts
-index 1e836c284096067900705894a1fb275b66b09475..94ed57cb0eb00cd3e08553cce38186ed3acbfead 100644
+index d27bad204509d63f9699a6b9812a89e958f9ddb9..2cd59e0e6e861bbda3e3428d6884d04eaa309766 100644
 --- a/packages/api/src/files/provision/callback.spec.ts
 +++ b/packages/api/src/files/provision/callback.spec.ts
-@@ -61,10 +61,12 @@ function buildHarness({
+@@ -68,10 +68,12 @@ function buildHarness({
    codeImpl,
    vectorImpl,
    resolveExecutionContext,
@@ -774,7 +758,7 @@ index 1e836c284096067900705894a1fb275b66b09475..94ed57cb0eb00cd3e08553cce38186ed
    resolveExecutionContext?: Parameters<
      typeof createProvisionFilesCallback
    >[0]['resolveExecutionContext'];
-@@ -143,6 +145,7 @@ function buildHarness({
+@@ -150,6 +152,7 @@ function buildHarness({
      fileStorage,
      provisionFiles: createProvisionFilesCallback({
        req,
@@ -782,7 +766,7 @@ index 1e836c284096067900705894a1fb275b66b09475..94ed57cb0eb00cd3e08553cce38186ed
        fileStorage,
        agentToolContexts,
        provisionToCodeEnv: provisionToCodeEnv as never,
-@@ -156,6 +159,40 @@ function buildHarness({
+@@ -163,6 +166,40 @@ function buildHarness({
  }
  
  describe('createProvisionFilesCallback', () => {
@@ -823,7 +807,7 @@ index 1e836c284096067900705894a1fb275b66b09475..94ed57cb0eb00cd3e08553cce38186ed
    it.each(['primer', 'callback'] as const)(
      'recovers the canonical ref across producers when the %s uploads first',
      async (first) => {
-@@ -248,6 +285,7 @@ describe('createProvisionFilesCallback', () => {
+@@ -255,6 +292,7 @@ describe('createProvisionFilesCallback', () => {
        const harness = claimHarness();
        const provisionFiles = createProvisionFilesCallback({
          req: {} as ServerRequest,
@@ -831,7 +815,7 @@ index 1e836c284096067900705894a1fb275b66b09475..94ed57cb0eb00cd3e08553cce38186ed
          fileStorage: harness.fileStorage,
          agentToolContexts: harness.agentToolContexts,
          provisionToCodeEnv: harness.provisionToCodeEnv as never,
-@@ -377,6 +415,7 @@ describe('createProvisionFilesCallback', () => {
+@@ -384,6 +422,7 @@ describe('createProvisionFilesCallback', () => {
        const originalClaim = harness.fileStorage.acquireFileProvision.mock.calls[0][0];
        const next = createProvisionFilesCallback({
          req,
@@ -840,30 +824,30 @@ index 1e836c284096067900705894a1fb275b66b09475..94ed57cb0eb00cd3e08553cce38186ed
          agentToolContexts: harness.agentToolContexts,
          provisionToCodeEnv: harness.provisionToCodeEnv as never,
 diff --git a/packages/api/src/files/provision/callback.ts b/packages/api/src/files/provision/callback.ts
-index f733d0a2e11ebab5ef31604bccb2ea39bb1d0441..8095df47b9e4c13bfc7073510410e7b436f1cf50 100644
+index a06e4920c8d00e12f11272983b74ad347f21a1dd..a69956dd6af85fc254cb66d96492956314028645 100644
 --- a/packages/api/src/files/provision/callback.ts
 +++ b/packages/api/src/files/provision/callback.ts
-@@ -23,6 +23,8 @@ export type { ProvisionToolContext } from '../code/queued';
+@@ -37,6 +37,8 @@ export type { ProvisionToolContext } from '../code/queued';
  
  export interface ProvisionCallbackDeps {
    req: ServerRequest;
 +  /** Deployment RAG address, supplied by the host wiring. */
 +  ragApiUrl?: string;
    fileStorage: FileProvisionStorage;
-   agentToolContexts: Map<string, ProvisionToolContext>;
-   resolvePrimaryAgentId?: () => string | undefined;
-@@ -77,6 +79,7 @@ function resolveProvisionContext({
+   /** Shared Code API upload registry (or lazy getter), including the bounded HTTP 413 rejection cache. */
+   uploadRegistry?: CodeApiUploadRegistry | (() => CodeApiUploadRegistry | undefined);
+@@ -288,6 +290,7 @@ function createCodeProvisionError(reasons: unknown[], failed: number): unknown {
   */
  export function createProvisionFilesCallback({
    req,
 +  ragApiUrl,
    fileStorage,
+   uploadRegistry,
    agentToolContexts,
-   resolvePrimaryAgentId,
-@@ -148,13 +151,8 @@ export function createProvisionFilesCallback({
-     /** The same set that decides whether an agent wants code-file provisioning at all,
-      *  so a tool cannot be eligible in one place and unrecognized in the other. */
-     const needsCode = toolNames.some(isCodeFileToolName);
+@@ -369,13 +372,8 @@ export function createProvisionFilesCallback({
+     }
+ 
+     const { provisionState } = ctx;
 -    /** Programmatic tool calling orchestrates nested tools whose names never reach
 -     *  this predicate, so a file_search reachable only through PTC would otherwise
 -     *  run before its attachments were embedded. Provision when PTC is invoked. */
@@ -877,17 +861,29 @@ index f733d0a2e11ebab5ef31604bccb2ea39bb1d0441..8095df47b9e4c13bfc7073510410e7b4
      if (!needsCode && !needsSearch) {
        return [];
 diff --git a/packages/api/src/files/rag/search.spec.ts b/packages/api/src/files/rag/search.spec.ts
-new file mode 100644
-index 0000000000000000000000000000000000000000..473f9c7afc0b1b511b5274c24e60905cf68ba0a6
---- /dev/null
+index 2046a368736b77acab0e94d05759068baab6dcbc..c80b633faae50dc94e9e6d3fc3972ff5e489a5a7 100644
+--- a/packages/api/src/files/rag/search.spec.ts
 +++ b/packages/api/src/files/rag/search.spec.ts
-@@ -0,0 +1,113 @@
+@@ -1,6 +1,11 @@
+ import { Tools } from 'librechat-data-provider';
+ import type { TFile } from 'librechat-data-provider';
+-import { executeFileSearchQuery, toSearchFile } from './search';
++import {
++  createFileSearchTool,
++  primeFileSearchFiles,
++  executeFileSearchQuery,
++  toSearchFile,
++} from './search';
+ import { selectFileCitationSources } from '../citations';
+ import { markProjectFile } from './owner';
+ 
+@@ -318,3 +323,113 @@ describe('whose namespace a file is searched in', () => {
+     expect(sent).toEqual([{ file_id: 'shared', query: 'q', k: 5, entity_id: 'agent_1' }]);
+   });
+ });
 +import axios from 'axios';
 +import { once } from 'node:events';
 +import { createServer } from 'node:http';
-+import type { TFile } from 'librechat-data-provider';
-+import { createFileSearchTool, executeFileSearchQuery, primeFileSearchFiles } from './search';
-+import { selectFileCitationSources } from '../citations';
 +
 +function options(ragApiUrl?: string) {
 +  return {
@@ -896,7 +892,7 @@ index 0000000000000000000000000000000000000000..473f9c7afc0b1b511b5274c24e60905c
 +    files: [{ file_id: 'attachment' }],
 +    fileCitations: false,
 +    httpClient: axios,
-+    generateShortLivedToken: jest.fn(() => 'local-fixture-token'),
++    generateToken: jest.fn(() => 'local-fixture-token'),
 +    logAxiosError: jest.fn(),
 +    selectFileCitationSources,
 +    logger: { debug: jest.fn() },
@@ -911,7 +907,7 @@ index 0000000000000000000000000000000000000000..473f9c7afc0b1b511b5274c24e60905c
 +    await expect(executeFileSearchQuery({ ...deps, query: 'report' })).rejects.toThrow(
 +      'File search is unavailable because RAG_API_URL is not configured.',
 +    );
-+    expect(deps.generateShortLivedToken).not.toHaveBeenCalled();
++    expect(deps.generateToken).not.toHaveBeenCalled();
 +  },
 +);
 +
@@ -996,10 +992,10 @@ index 0000000000000000000000000000000000000000..473f9c7afc0b1b511b5274c24e60905c
 +  }
 +});
 diff --git a/packages/api/src/files/rag/search.ts b/packages/api/src/files/rag/search.ts
-index 2a798a448a03dc8a0b552a06d7b07c4aab24f44f..6534d4cf13066d5608d870ff1cecf51b4ab6123d 100644
+index e889ca0ea4e526f1038df6b77a80c9787d280581..99317c86d5ae9c94d84d96b4856d7fe731003148 100644
 --- a/packages/api/src/files/rag/search.ts
 +++ b/packages/api/src/files/rag/search.ts
-@@ -1,11 +1,16 @@
+@@ -1,10 +1,16 @@
  import { EModelEndpoint, Tools } from 'librechat-data-provider';
 +import { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
 +import type { AgentToolResources, TFile } from 'librechat-data-provider';
@@ -1010,24 +1006,24 @@ index 2a798a448a03dc8a0b552a06d7b07c4aab24f44f..6534d4cf13066d5608d870ff1cecf51b
  import type { logAxiosError } from '~/utils/axios';
 +import type { ServerRequest } from '~/types';
  import { getOutboundTimeoutMs, outboundRequestBudget } from '~/utils/timeouts';
- 
- type SearchFile = { file_id: string; fromAgent?: boolean };
++import { formatFileSearchContext } from './queued';
+ import { getProjectFileOwner } from './owner';
 +type FileSearchInput = { query: string };
- type FileSearchResult = [
-   string,
-   { file_search: { sources: FileSearchSource[]; fileCitations: boolean } } | undefined,
-@@ -39,6 +44,7 @@ interface SearchOptions {
+ 
+ type SearchFile = {
+   file_id: string;
+@@ -46,6 +52,7 @@ interface SearchOptions {
      timeouts?: { ragMs?: number };
    };
    ragApiUrl?: string;
 +  signal?: AbortSignal;
    httpClient: Pick<typeof axios, 'post'>;
-   generateShortLivedToken: (userId: string) => string;
+   generateToken: (userId: string, entityId?: string) => string;
    logAxiosError: typeof logAxiosError;
-@@ -46,6 +52,117 @@ interface SearchOptions {
-   logger: Pick<typeof logger, 'debug'>;
- }
- 
+@@ -102,6 +109,108 @@ const UNSCOPED = 'public';
+  */
+ const passagesOf = (owner: string, hits: SearchResults): SearchResults =>
+   hits.filter(([{ metadata }]) => [owner, UNSCOPED].includes(metadata.user_id ?? UNSCOPED));
 +export const fileSearchJsonSchema: ExtendedJsonSchema = {
 +  type: 'object',
 +  properties: {
@@ -1067,7 +1063,7 @@ index 2a798a448a03dc8a0b552a06d7b07c4aab24f44f..6534d4cf13066d5608d870ff1cecf51b
 +    agentId: string;
 +    resourceType?: string;
 +  }) => Promise<TFile[]>;
-+}): Promise<{ files: Array<SearchFile & { filename: string }>; toolContext: string }> {
++}): Promise<{ files: SearchFile[]; toolContext: string }> {
 +  if (!ragApiUrl?.trim()) return { files: [], toolContext: '' };
 +  const file_ids = tool_resources?.file_search?.file_ids ?? [];
 +  const agentResourceIds = new Set(file_ids);
@@ -1084,18 +1080,10 @@ index 2a798a448a03dc8a0b552a06d7b07c4aab24f44f..6534d4cf13066d5608d870ff1cecf51b
 +        })
 +      : allFiles;
 +  const dbFiles = authorizedFiles.concat(resourceFiles);
-+  let toolContext = `- Note: Semantic search is available through the ${Tools.file_search} tool but no files are currently loaded. Request the user to upload documents to search through.`;
-+  const files: Array<SearchFile & { filename: string }> = [];
-+  for (const file of dbFiles) {
-+    if (!file) continue;
-+    if (files.length === 0) {
-+      toolContext = `- Note: Use the ${Tools.file_search} tool to find relevant information within:`;
-+    }
-+    const fromAgent = agentResourceIds.has(file.file_id);
-+    toolContext += `\n\t- ${file.filename}${fromAgent ? '' : ' (just attached by user)'}`;
-+    files.push({ file_id: file.file_id, filename: file.filename, fromAgent });
-+  }
-+  return { files, toolContext };
++  return {
++    files: dbFiles.filter(Boolean).map((file) => toSearchFile(file, agentResourceIds)),
++    toolContext: formatFileSearchContext(dbFiles, agentResourceIds),
++  };
 +}
 +
 +/** The host supplies the RAG client and configuration for both direct and PTC calls. */
@@ -1138,17 +1126,16 @@ index 2a798a448a03dc8a0b552a06d7b07c4aab24f44f..6534d4cf13066d5608d870ff1cecf51b
 +    schema: fileSearchJsonSchema,
 +  });
 +}
-+
+ 
  /** Executes a file-search tool call without sending malformed queries to RAG API. */
  export async function executeFileSearchQuery({
-   query,
-@@ -55,12 +172,18 @@ export async function executeFileSearchQuery({
+@@ -112,12 +221,18 @@ export async function executeFileSearchQuery({
    fileCitations,
    appConfig,
    ragApiUrl,
 +  signal,
    httpClient,
-   generateShortLivedToken,
+   generateToken,
    logAxiosError,
    selectFileCitationSources,
    logger,
@@ -1161,22 +1148,22 @@ index 2a798a448a03dc8a0b552a06d7b07c4aab24f44f..6534d4cf13066d5608d870ff1cecf51b
    if (files.length === 0) {
      return ['No files to search. Instruct the user to add files for the search.', undefined];
    }
-@@ -90,12 +213,12 @@ export async function executeFileSearchQuery({
+@@ -154,12 +269,12 @@ export async function executeFileSearchQuery({
    const timeout = getOutboundTimeoutMs(appConfig, 'ragMs');
-   const queryPromises = files.map((file) =>
+   const post = (body: ReturnType<typeof createQueryBody>, token: string) =>
      httpClient
--      .post<SearchResults>(`${ragApiUrl}/query`, createQueryBody(file), {
-+      .post<SearchResults>(`${baseUrl}/query`, createQueryBody(file), {
+-      .post<SearchResults>(`${ragApiUrl}/query`, body, {
++      .post<SearchResults>(`${baseUrl}/query`, body, {
          headers: {
-           Authorization: `Bearer ${jwtToken}`,
+           Authorization: `Bearer ${token}`,
            'Content-Type': 'application/json',
          },
 -        ...outboundRequestBudget(timeout, 'ragMs'),
 +        ...outboundRequestBudget(timeout, 'ragMs', signal),
        })
-       .then((result) => ({ data: result.data, file_id: file.file_id }))
-       .catch((error) => {
-@@ -108,10 +231,11 @@ export async function executeFileSearchQuery({
+       .then((result) => result.data);
+   const search = async ({
+@@ -193,10 +308,11 @@ export async function executeFileSearchQuery({
    );
  
    const results = await Promise.all(queryPromises);
@@ -1188,12 +1175,12 @@ index 2a798a448a03dc8a0b552a06d7b07c4aab24f44f..6534d4cf13066d5608d870ff1cecf51b
 +    throw new Error('File search failed while querying the RAG service.');
    }
  
-   const formattedResults = validResults
+   const names = resolveNames(files);
 diff --git a/packages/api/src/tools/definitions.spec.ts b/packages/api/src/tools/definitions.spec.ts
-index a0949d3f5c1bba22875536debee723c27577a65b..ec5a5654762a22cbc0ba6190d6a2c805e9ab106d 100644
+index 40f41ca148aa69afd76de10bdb216a9968119627..a06a292c281694d460a3c130e5ede528f3f916fd 100644
 --- a/packages/api/src/tools/definitions.spec.ts
 +++ b/packages/api/src/tools/definitions.spec.ts
-@@ -407,6 +407,7 @@ describe('definitions.ts', () => {
+@@ -514,6 +514,7 @@ describe('definitions.ts', () => {
            userId: 'user-123',
            agentId: 'agent-123',
            tools: ['file_search'],
@@ -1201,7 +1188,7 @@ index a0949d3f5c1bba22875536debee723c27577a65b..ec5a5654762a22cbc0ba6190d6a2c805
          };
  
          const deps: LoadToolDefinitionsDeps = {
-@@ -423,6 +424,29 @@ describe('definitions.ts', () => {
+@@ -530,6 +531,29 @@ describe('definitions.ts', () => {
          expect(fileSearchDef?.parameters?.required).toContain('query');
        });
  
@@ -1232,10 +1219,10 @@ index a0949d3f5c1bba22875536debee723c27577a65b..ec5a5654762a22cbc0ba6190d6a2c805
          mockIsBuiltInTool.mockImplementation((name) => name === 'unknown_tool');
  
 diff --git a/packages/api/src/tools/definitions.ts b/packages/api/src/tools/definitions.ts
-index f38e918f9f098fe4c51674c22b3cd3b9ee681d8e..cbcc268206fcb537f547b524c22d397415167397 100644
+index 561f043326be15fcbcee3ced47ec0c7019cc0b06..24784716acfbece4ab2cd5551aa006e7d98e0c82 100644
 --- a/packages/api/src/tools/definitions.ts
 +++ b/packages/api/src/tools/definitions.ts
-@@ -45,6 +45,8 @@ export interface LoadToolDefinitionsParams {
+@@ -50,6 +50,8 @@ export interface LoadToolDefinitionsParams {
    agentId: string;
    /** Agent's tool list (tool names/identifiers) */
    tools: string[];
@@ -1244,8 +1231,8 @@ index f38e918f9f098fe4c51674c22b3cd3b9ee681d8e..cbcc268206fcb537f547b524c22d3974
    /** Explicit deployment opt-in for read-only GitHub comparisons. */
    githubCompareEnabled?: boolean;
    /** Agent-specific tool options */
-@@ -188,6 +190,9 @@ export async function loadToolDefinitions(
-   let resolvedMCPToolCount = 0;
+@@ -313,6 +315,9 @@ export async function loadToolDefinitions(
+   const loadedServers = new Set<string>();
  
    for (const toolName of tools) {
 +    if (toolName === 'file_search' && !params.ragApiUrl?.trim()) {

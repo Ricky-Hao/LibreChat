@@ -1,6 +1,6 @@
 # 工具 intent 标签长度与移动端换行
 
-状态：`local`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`local`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 标签长度是 fork 体验选择；窄屏优先呈现 intent。保留上游 timing/error UI，不与 schema-aware invocation 混为一项。
 
@@ -21,6 +21,8 @@
 本基线沿用 `packages/chat/src/core/parts/activityLabels.ts`，保留上游紧凑耗时、`prepared in`、注入 `timer` 及 RetrievalCall 的 bare/rowRef/handoff。完整 intent 与移动端换行仍保留，duration/error/timer 只渲染一次。
 
 v0.8.9 的标签显示接入 `packages/chat` 的 `ProgressText`，沿用上游工具时间、流式和错误状态。schema-aware intent 仍由 `ptc-invocation` 的 SDK 调用合同验证。
+
+v0.9.0-rc1 同步。`CodeAnalyze` 和 `MemoryCall` 由 `packages/chat` 提供。保留上游进度和时间逻辑，将调用意图用于对应的展示层。
 
 ## 维护与验证
 

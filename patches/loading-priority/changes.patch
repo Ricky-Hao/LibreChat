@@ -1,11 +1,11 @@
 diff --git a/client/src/routes/ChatRoute.tsx b/client/src/routes/ChatRoute.tsx
-index 3e378a6c55299e2f4fcd592c8fdb79fd3fe6a31d..8128f36ec1895b69d17ed567d9499a5a17a5ac2e 100644
+index 19d0db5e1af532ac2782d6b917b2c862a77cdba6..ef8226bbc88305eff0dfc1c4e18c4b3883fce6fe 100644
 --- a/client/src/routes/ChatRoute.tsx
 +++ b/client/src/routes/ChatRoute.tsx
-@@ -73,6 +73,14 @@ export default function ChatRoute() {
-   } else if (routeState.pending && conversation?.conversationId === conversationId) {
-     setRouteState({ conversationId, pending: false });
-   }
+@@ -134,6 +134,14 @@ export default function ChatRoute() {
+       setSubmission({} as TSubmission);
+     }
+   }, [routeState.pending, started, conversationId, setSubmission]);
 +  /** Start the visible conversation before startup's speech and model catalogs compete
 +   *  for the browser's per-origin connections. Its messages cannot mount until it answers. */
 +  const initialConvoQuery = useGetConvoIdQuery(conversationId, {
@@ -15,9 +15,9 @@ index 3e378a6c55299e2f4fcd592c8fdb79fd3fe6a31d..8128f36ec1895b69d17ed567d9499a5a
 +      (!hasSetConversation.current || routeState.pending),
 +  });
    useAppStartup({ startupConfig, user });
+   useChatTitle({ conversationId, conversation, appTitle: startupConfig?.appTitle });
    const { newConversation } = useNewConvo();
-   const { showToast } = useToastContext();
-@@ -127,12 +135,6 @@ export default function ChatRoute() {
+@@ -198,12 +206,6 @@ export default function ChatRoute() {
      );
    }, [projectScopeMissing, setSearchParams]);
  

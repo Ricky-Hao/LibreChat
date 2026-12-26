@@ -1,8 +1,8 @@
 # Coder 开发环境与测试准备
 
-状态：`local`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`local`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
-保留无需 Compose 的 Envbuilder build 配置、实际用户所有权、固定 runtime、native/browser 库、locked setup 与 Lighthouse wrapper，以及 frontend review 的必要构建准备。
+保留无需 Compose 的 Envbuilder build 配置、实际用户所有权、固定 runtime、native/browser 库、locked setup 与 Lighthouse wrapper。
 
 依赖：无；以固定基线已有模块为前提。
 
@@ -17,9 +17,13 @@
 - [4a7330a3f97ff05c13399c1e766ebd3ad85bf082](https://github.com/Ricky-Hao/LibreChat/commit/4a7330a3f97ff05c13399c1e766ebd3ad85bf082)
 - [60663053cd91cee73fb70cf3566e74f360e055b9](https://github.com/Ricky-Hao/LibreChat/commit/60663053cd91cee73fb70cf3566e74f360e055b9)
 
+固定基线的 `e2e/client-build.test.mjs` 显式设置 `configFile: false`。`frontend-review.yml` 已使用本地 `package-builds` 缓存动作，不上传旧工作区构建产物。移除原先下载两个 artifact 的接线，沿用上游客户端构建回归测试。
+
 保留固定基线 a11y workflow；不携带删除可访问性检查的历史差异。setup 合同不代表 fresh Docker/Envbuilder image 或 Compose 启动已通过。
 
 v0.8.9 的 Node `24.22.3` 与聊天包 workspace 路径用于开发镜像及 CI 安装。
+
+v0.9.0-rc1 同步。使用上游 `.nvmrc` 的 Node 24.24.0 构建环境。工作区类型检查通过 `scripts/typecheck.mts` 选择可用的项目检查器。
 
 ## 维护与验证
 

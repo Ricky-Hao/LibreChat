@@ -1,16 +1,16 @@
 diff --git a/api/app/clients/BaseClient.js b/api/app/clients/BaseClient.js
-index c549724c11b2d1f56aa37240fac42df08dec78c5..040d51bb0f67c9fb783f18a2d62d09cd0634f162 100644
+index 3b9c75ba29d6277ee2e5ebc5bc620e89fe4c05b5..ede61197dda0e9941dd1f56f374cca6d8c37db64 100644
 --- a/api/app/clients/BaseClient.js
 +++ b/api/app/clients/BaseClient.js
-@@ -40,6 +40,7 @@ const {
+@@ -44,6 +44,7 @@ const {
    bindPrivateTextPersistenceAbort,
    persistedReasoningOverrideFields,
    skillMessageFields,
 +  applyRetainedContentEdit,
    isTemporaryTurn,
    loadHistoryRows,
- } = require('@librechat/api');
-@@ -56,7 +57,7 @@ const {
+   isStableContextEnabled,
+@@ -65,7 +66,7 @@ const {
    supportsBalanceCheck,
    isBedrockDocumentType,
    HITL_MESSAGE_FILTER_FIELDS,
@@ -19,7 +19,7 @@ index c549724c11b2d1f56aa37240fac42df08dec78c5..040d51bb0f67c9fb783f18a2d62d09cd
    resolveTurnLLMDeliveryPath,
    resolveUseResponsesApi,
  } = require('librechat-data-provider');
-@@ -603,6 +604,12 @@ class BaseClient {
+@@ -613,6 +614,12 @@ class BaseClient {
        }),
      );
  
@@ -32,7 +32,7 @@ index c549724c11b2d1f56aa37240fac42df08dec78c5..040d51bb0f67c9fb783f18a2d62d09cd
      /**
       * Attach quoted excerpts (the "Add to chat" selections from `req.body.quotes`)
       * before `getReqData`/`onStart` fire, so the optimistic bubble, resumable job
-@@ -796,8 +803,6 @@ class BaseClient {
+@@ -808,8 +815,6 @@ class BaseClient {
        });
      }
  
@@ -41,7 +41,7 @@ index c549724c11b2d1f56aa37240fac42df08dec78c5..040d51bb0f67c9fb783f18a2d62d09cd
      // It's not necessary to push to currentMessages
      // depending on subclass implementation of handling messages
      // When this is an edit, all messages are already in currentMessages, both user and response
-@@ -813,35 +818,6 @@ class BaseClient {
+@@ -825,35 +830,6 @@ class BaseClient {
            sender: this.sender,
          };
          this.currentMessages.push(userMessage, latestMessage);
@@ -77,7 +77,7 @@ index c549724c11b2d1f56aa37240fac42df08dec78c5..040d51bb0f67c9fb783f18a2d62d09cd
        }
        this.continued = true;
      } else if (opts.isCompaction !== true) {
-@@ -1554,82 +1530,7 @@ class BaseClient {
+@@ -1563,82 +1539,7 @@ class BaseClient {
     * @returns {Array} The merged content array
     */
    mergeEditedContent(existingContent, newCompletion, editedType) {
@@ -162,10 +162,10 @@ index c549724c11b2d1f56aa37240fac42df08dec78c5..040d51bb0f67c9fb783f18a2d62d09cd
  
    async sendPayload(payload, opts = {}) {
 diff --git a/api/app/clients/specs/BaseClient.test.js b/api/app/clients/specs/BaseClient.test.js
-index 4b94aff21ffde863c5220f40a22ad77428a66ce8..2d3fd9c4e75098d4e8069c229d21b925ca700cd8 100644
+index 0ad29bd0cfa3bcb8f1b8297e38f2b6d6e26e835e..238104ebb593e94d795aaca5b3af18fa512db0b9 100644
 --- a/api/app/clients/specs/BaseClient.test.js
 +++ b/api/app/clients/specs/BaseClient.test.js
-@@ -837,8 +837,15 @@ describe('BaseClient', () => {
+@@ -959,8 +959,15 @@ describe('BaseClient', () => {
          ],
          metadata: undefined,
        });
@@ -182,7 +182,7 @@ index 4b94aff21ffde863c5220f40a22ad77428a66ce8..2d3fd9c4e75098d4e8069c229d21b925
          conversationId: 'conversation-1',
          parentMessageId: 'assistant-message',
          responseMessageId: 'assistant-message',
-@@ -849,9 +856,40 @@ describe('BaseClient', () => {
+@@ -971,9 +978,40 @@ describe('BaseClient', () => {
            text: 'User replacement',
            type: ContentTypes.TEXT,
          },
@@ -224,7 +224,7 @@ index 4b94aff21ffde863c5220f40a22ad77428a66ce8..2d3fd9c4e75098d4e8069c229d21b925
          '/content/1/think',
          '/content/2/text',
 diff --git a/api/server/controllers/agents/__tests__/request.partialDisconnect.spec.js b/api/server/controllers/agents/__tests__/request.partialDisconnect.spec.js
-index 16f47090cb507a4f238474c8b10692983abc3410..2b240e24a6aa06c2461bd459a9edf790ef3b707a 100644
+index 63c2f330855317591d2bde20ff40e4d7941afa5b..a0cea28c1c9e4b9eccd99567779ed20f4cf00f01 100644
 --- a/api/server/controllers/agents/__tests__/request.partialDisconnect.spec.js
 +++ b/api/server/controllers/agents/__tests__/request.partialDisconnect.spec.js
 @@ -19,7 +19,6 @@ const mockGetConvo = jest.fn();
@@ -235,8 +235,8 @@ index 16f47090cb507a4f238474c8b10692983abc3410..2b240e24a6aa06c2461bd459a9edf790
  const mockCheckAndIncrementPendingRequest = jest.fn();
  const mockDecrementPendingRequest = jest.fn();
  const mockGenerationJobManager = {
-@@ -103,6 +102,8 @@ jest.mock('@librechat/api', () => ({
-     jest.requireActual('@librechat/api').startAgentProjectContextResolution,
+@@ -155,6 +154,8 @@ jest.mock('@librechat/api', () => ({
+   isCompletionTurn: jest.requireActual('@librechat/api').isCompletionTurn,
    assertChatProjectInstructions: jest.requireActual('@librechat/api').assertChatProjectInstructions,
    getChatProjectTurnFailure: jest.requireActual('@librechat/api').getChatProjectTurnFailure,
 +  projectRetainedMessageContent: jest.requireActual('@librechat/api').projectRetainedMessageContent,
@@ -244,15 +244,15 @@ index 16f47090cb507a4f238474c8b10692983abc3410..2b240e24a6aa06c2461bd459a9edf790
    GenerationJobManager: mockGenerationJobManager,
    getReferencedQuotes: jest.fn(() => null),
    cleanupMCPRequestContext: jest.fn(),
-@@ -116,7 +117,6 @@ jest.mock('@librechat/api', () => ({
-     pending: new Map(),
-     cleanupStarted: false,
-   })),
+@@ -176,7 +177,6 @@ jest.mock('@librechat/api', () => ({
+     jest.requireActual('@librechat/api').handoffFailureWriter(...args),
+   createChatFinalization: (...args) =>
+     jest.requireActual('@librechat/api').createChatFinalization(...args),
 -  filterPersistableAbortContent: (...args) => mockFilterPersistableAbortContent(...args),
    cleanupMCPRequestContextForReq: jest.fn(),
    decrementPendingRequest: (...args) => mockDecrementPendingRequest(...args),
    sanitizeMessageForTransmit: jest.fn((message) => message),
-@@ -282,14 +282,20 @@ describe('ResumableAgentController tenant context', () => {
+@@ -347,14 +347,20 @@ describe('ResumableAgentController tenant context', () => {
      );
    });
  
@@ -281,10 +281,10 @@ index 16f47090cb507a4f238474c8b10692983abc3410..2b240e24a6aa06c2461bd459a9edf790
  
    it('restores the authenticated tenant before saving a partial response on disconnect', async () => {
 diff --git a/api/server/controllers/agents/__tests__/request.resumeMetadata.spec.js b/api/server/controllers/agents/__tests__/request.resumeMetadata.spec.js
-index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa1827886166f29 100644
+index 8572327a319e73b47352649cbc94fc9fe2fc91fd..92bbc67614ae468a9b3deddc9e04e213a95bdf89 100644
 --- a/api/server/controllers/agents/__tests__/request.resumeMetadata.spec.js
 +++ b/api/server/controllers/agents/__tests__/request.resumeMetadata.spec.js
-@@ -26,6 +26,7 @@ const mockGenerationJobManager = {
+@@ -27,6 +27,7 @@ const mockGenerationJobManager = {
    getResumeState: jest.fn(),
    getJobStore: jest.fn(),
    updateMetadata: jest.fn(),
@@ -292,7 +292,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
    persistAgentEventDetachedTerminalEvidence: jest.fn(),
    claimGeneration: jest.fn(),
    resumeClaimedGeneration: jest.fn(),
-@@ -63,9 +64,6 @@ const mockGetViolationInfo = jest.fn(() => ({
+@@ -64,9 +65,6 @@ const mockGetViolationInfo = jest.fn(() => ({
    pendingRequests: 3,
    score: 1,
  }));
@@ -302,7 +302,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
  const mockGetConvo = jest.fn();
  const mockGetChatProject = jest.fn();
  const mockGetFiles = jest.fn();
-@@ -273,6 +271,7 @@ jest.mock('@librechat/api', () => ({
+@@ -318,6 +316,7 @@ jest.mock('@librechat/api', () => ({
    getUserFacingGenerationError: (...args) =>
      jest.requireActual('@librechat/api').getUserFacingGenerationError(...args),
    stampPreliminaryPrivateTextMessage: (_req, message) => message,
@@ -310,7 +310,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
    getSteerRecoveryFailure: jest.requireActual(
      '../../../../../packages/api/src/stream/SteerRecovery',
    ).getSteerRecoveryFailure,
-@@ -333,6 +332,12 @@ jest.mock('@librechat/api', () => ({
+@@ -396,6 +395,12 @@ jest.mock('@librechat/api', () => ({
    getSafeErrorMetadata: jest.requireActual('@librechat/api').getSafeErrorMetadata,
    logGenerationStartFailure: jest.requireActual('@librechat/api').logGenerationStartFailure,
    resolveFailedTurnContent: jest.requireActual('@librechat/api').resolveFailedTurnContent,
@@ -323,15 +323,18 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
    getFailedTurnTraceFields: (...args) => mockGetFailedTurnTraceFields(...args),
    isTemporaryTurn: jest.requireActual('@librechat/api').isTemporaryTurn,
    startAgentProjectContextResolution:
-@@ -352,7 +357,6 @@ jest.mock('@librechat/api', () => ({
-   cleanupMCPRequestContext: (...args) => mockCleanupMCPRequestContext(...args),
-   createMCPRequestContext: (...args) => mockCreateMCPRequestContext(...args),
+@@ -420,7 +425,9 @@ jest.mock('@librechat/api', () => ({
    getMCPRequestContext: (...args) => mockGetMCPRequestContext(...args),
+   createChatFinalization: (...args) =>
+     jest.requireActual('@librechat/api').createChatFinalization(...args),
 -  filterPersistableAbortContent: (...args) => mockFilterPersistableAbortContent(...args),
++  createAgentRunBalance: jest.requireActual('@librechat/api').createAgentRunBalance,
++  selectReusedUserMessage: jest.requireActual('@librechat/api').selectReusedUserMessage,
++  orderHistory: jest.requireActual('@librechat/api').orderHistory,
    cleanupMCPRequestContextForReq: (...args) => mockCleanupMCPRequestContextForReq(...args),
    decrementPendingRequest: (...args) => mockDecrementPendingRequest(...args),
    sanitizeMessageForTransmit: jest.fn((message) => message),
-@@ -419,6 +423,10 @@ jest.mock('~/cache', () => ({
+@@ -490,6 +497,10 @@ jest.mock('~/cache', () => ({
    logViolation: jest.fn(),
  }));
  
@@ -340,9 +343,9 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
 +}));
 +
  jest.mock('~/models', () => ({
+   getPersistedPrivateTextId: (...args) => mockGetPersistedPrivateTextId(...args),
    saveMessage: (...args) => mockSaveMessage(...args),
-   saveConvo: (...args) => mockSaveConvo(...args),
-@@ -469,6 +477,7 @@ const { AttachmentStorageError, encodeAndFormatImages } = require('@librechat/ap
+@@ -552,6 +563,7 @@ const {
  const { ErrorTypes } = require('librechat-data-provider');
  const { disposeClient: mockDisposeClient } = require('~/server/cleanup');
  const { getMCPRequestContext } = require('~/server/services/MCPRequestContext');
@@ -350,7 +353,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
  
  function createResumableResponse() {
    const res = new EventEmitter();
-@@ -1724,6 +1733,7 @@ describe('ResumableAgentController resume metadata', () => {
+@@ -2272,6 +2284,7 @@ describe('ResumableAgentController resume metadata', () => {
      expect(requestBody.parentMessageId).toBe(requestBody.messageId);
      expect(requestBody.messageId).not.toBe('existing-response-message');
      expect(jobOptions.initialMetadata.mcpRequestBody).toBe(requestBody);
@@ -358,7 +361,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
    });
  
    it('stores model spec icon fallbacks and agent ids in early resume metadata', async () => {
-@@ -1877,99 +1887,119 @@ describe('ResumableAgentController resume metadata', () => {
+@@ -2425,99 +2438,119 @@ describe('ResumableAgentController resume metadata', () => {
      );
    });
  
@@ -562,7 +565,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
      let allSubscribersLeftHandler;
      mockGenerationJobManager.createJob.mockResolvedValue({
        createdAt: 1000,
-@@ -3906,7 +3936,7 @@ describe('ResumableAgentController resume metadata', () => {
+@@ -4565,7 +4598,7 @@ describe('ResumableAgentController resume metadata', () => {
      expect(mockDeleteAgentCheckpoint).not.toHaveBeenCalled();
    });
  
@@ -571,7 +574,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
      const userMessage = {
        messageId: 'user-msg',
        parentMessageId: 'parent-msg',
-@@ -3917,7 +3947,8 @@ describe('ResumableAgentController resume metadata', () => {
+@@ -4576,7 +4609,8 @@ describe('ResumableAgentController resume metadata', () => {
        messageId: 'response-msg',
        parentMessageId: userMessage.messageId,
        conversationId: 'conversation-123',
@@ -581,7 +584,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
      };
      let signalPauseSaveStarted;
      const pauseSaveStarted = new Promise((resolve) => {
-@@ -3992,6 +4023,7 @@ describe('ResumableAgentController resume metadata', () => {
+@@ -4651,6 +4685,7 @@ describe('ResumableAgentController resume metadata', () => {
        expect.objectContaining({
          messageId: response.messageId,
          content: response.content,
@@ -589,7 +592,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
          unfinished: true,
        }),
        expect.objectContaining({ context: expect.stringContaining('persist unfinished') }),
-@@ -4114,6 +4146,91 @@ describe('ResumableAgentController resume metadata', () => {
+@@ -4773,6 +4808,91 @@ describe('ResumableAgentController resume metadata', () => {
          expect(mockStampConvoLastResponse).not.toHaveBeenCalled();
        },
      );
@@ -667,7 +670,7 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
 +      );
 +      expect(mockSaveMessage).not.toHaveBeenCalled();
 +      expect(mockDecrementPendingRequest).toHaveBeenCalledTimes(1);
-+      expect(mockDecrementPendingRequest).toHaveBeenCalledWith(req.user.id);
++      expect(mockDecrementPendingRequest).toHaveBeenCalledWith(req);
 +      expect(mockGenerationJobManager.completeJob.mock.invocationCallOrder[0]).toBeLessThan(
 +        mockDecrementPendingRequest.mock.invocationCallOrder[0],
 +      );
@@ -682,10 +685,10 @@ index 440bdde7cae2e4dcedc627ef8d8a0ff541d480d8..20e273a6fa59e1c260f46bdc0aa18278
      it('does not persist an oversized raw identity after a post-ack initialization failure', async () => {
        const req = createFailedRequest({
 diff --git a/api/server/controllers/agents/__tests__/resume.spec.js b/api/server/controllers/agents/__tests__/resume.spec.js
-index b995483df75282a350b1c03dfa5c0d4cb347f52d..200892a67a9574fabc4ba57dc60e040a893de052 100644
+index b71208544793ad2065d258aa606c3d3812514813..d5918171d19dbf321f41ac95ac3fefe59d632888 100644
 --- a/api/server/controllers/agents/__tests__/resume.spec.js
 +++ b/api/server/controllers/agents/__tests__/resume.spec.js
-@@ -3671,6 +3671,73 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
+@@ -4660,6 +4660,73 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
        });
      });
  
@@ -759,7 +762,7 @@ index b995483df75282a350b1c03dfa5c0d4cb347f52d..200892a67a9574fabc4ba57dc60e040a
      it('persists the response, claims terminal ownership, emits done, finishes, and prunes', async () => {
        mockGenerationJobManager.getJob.mockResolvedValue(makeToolApprovalJob());
        await post(approveBody());
-@@ -4120,7 +4187,7 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
+@@ -5165,7 +5232,7 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
          }),
          expect.anything(),
        );
@@ -768,7 +771,7 @@ index b995483df75282a350b1c03dfa5c0d4cb347f52d..200892a67a9574fabc4ba57dc60e040a
        expect(mockGenerationJobManager.claimTerminalJob).toHaveBeenCalledWith(
          CONVO_ID,
          'complete',
-@@ -4337,11 +4404,9 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
+@@ -5389,11 +5456,9 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
            expect.anything(),
          );
          if (expectedField) {
@@ -782,7 +785,7 @@ index b995483df75282a350b1c03dfa5c0d4cb347f52d..200892a67a9574fabc4ba57dc60e040a
          }
        },
      );
-@@ -4367,7 +4432,7 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
+@@ -5419,7 +5484,7 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
          CONVO_ID,
          expect.objectContaining({ userSubmittedPaths: expect.anything() }),
        );
@@ -792,20 +795,21 @@ index b995483df75282a350b1c03dfa5c0d4cb347f52d..200892a67a9574fabc4ba57dc60e040a
  
      it('generates a title for a first-turn pause before completing the stream', async () => {
 diff --git a/api/server/controllers/agents/request.js b/api/server/controllers/agents/request.js
-index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346ce1f2ae0 100644
+index 9b6dbf3047803af103c853e726f83b271af4d321..db05a70a740287e6ea6452715636c9ec9a799bd4 100644
 --- a/api/server/controllers/agents/request.js
 +++ b/api/server/controllers/agents/request.js
-@@ -20,7 +20,8 @@ const {
-   buildGenerationStartedResponse,
+@@ -34,8 +34,9 @@ const {
+   handoffFailureWriter,
    createConvoPersistenceSignal,
    recoverTurnMessageReference,
 -  filterPersistableAbortContent,
+   createChatFinalization,
 +  projectRetainedMessageContent,
 +  getRetainedContentMetadata,
    decrementPendingRequest,
    sanitizeMessageForTransmit,
    checkAndIncrementPendingRequest,
-@@ -1733,6 +1734,7 @@ const ResumableAgentController = async (req, res, next, initializeClient, addTit
+@@ -1948,6 +1949,7 @@ async function continueRequest({
          /** The job record is where the abort paths learn the turn was a
           *  compaction: they run after the request that created the job. */
          ...(isCompaction && { compact: true }),
@@ -813,7 +817,7 @@ index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346
          ...(scheduleId
            ? {
                scheduleId,
-@@ -1922,57 +1924,63 @@ const ResumableAgentController = async (req, res, next, initializeClient, addTit
+@@ -2171,55 +2173,61 @@ async function continueRequest({
          return;
        }
  
@@ -849,7 +853,6 @@ index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346
 -          conversationId: responseConversationId,
 -          anchorMessageId: resumeState.userMessage.messageId,
 -          responseMessageId,
--          liveSaved: partialResponseSaved,
 -          getMessages,
 -          onReadError: (error) =>
 -            logger.error('[ResumableAgentController] Error planning partial response:', error),
@@ -878,7 +881,6 @@ index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346
 +            conversationId: responseConversationId,
 +            anchorMessageId: resumeState.userMessage.messageId,
 +            responseMessageId,
-+            liveSaved: partialResponseSaved,
 +            getMessages,
 +            onReadError: (error) =>
 +              logger.error('[ResumableAgentController] Error planning partial response:', error),
@@ -891,7 +893,6 @@ index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346
 +          return;
 +        }
  
--      partialResponseSaved = true;
 -      /** The run publishes its calibration and fading tiers onto the job; a
 -       * partial response saved on disconnect must carry them like the Stop and
 -       * pause paths do, or a turn continued from it re-derives its provider
@@ -899,7 +900,6 @@ index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346
 -       * record is the source, since the client-facing resume snapshot never
 -       * carries server-private state. */
 -      const contextMeta = jobRecord?.createdAt === jobCreatedAt ? jobRecord.contextMeta : undefined;
-+        partialResponseSaved = true;
 +        /** The run publishes its calibration and fading tiers onto the job; a
 +         * partial response saved on disconnect must carry them like the Stop and
 +         * pause paths do, or a turn continued from it re-derives its provider
@@ -918,8 +918,8 @@ index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346
 +          ...persistedContent,
            content: snapshot.content,
            unfinished: snapshot.unfinished,
-           error: snapshot.error,
-@@ -2465,6 +2473,14 @@ const ResumableAgentController = async (req, res, next, initializeClient, addTit
+           ...partialAssistantFields(jobRecord),
+@@ -2688,6 +2696,14 @@ async function continueRequest({
            isRegenerate,
            isCompaction,
            editedContent,
@@ -935,10 +935,10 @@ index c4c1291b5e3d601d13425912787e947f2aa53ca6..7966fd7c3b3bec3142f52dbe99bf5346
            parentMessageId,
            abortController: job.abortController,
 diff --git a/api/server/controllers/agents/resume.js b/api/server/controllers/agents/resume.js
-index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480c8f4dd3d 100644
+index 919e1d970379321d0b2d99c1939cb847db97a036..f03bd0d57f81b22806be2259858c27dd0f707873 100644
 --- a/api/server/controllers/agents/resume.js
 +++ b/api/server/controllers/agents/resume.js
-@@ -28,12 +28,11 @@ const {
+@@ -36,14 +36,13 @@ const {
    deleteAgentCheckpoint,
    buildAbortedResponseMetadata,
    sanitizeMessageForTransmit,
@@ -946,13 +946,15 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
    getAgentCheckpointer,
    isContentFilterError,
    preflightResumeContent,
+   restoreSubagentContent,
    reportLocatorTraversalFailure,
 -  getResumeProvenance,
+   stampApprovalDecisions,
 +  projectResumedMessageContent,
    getUserFacingResumeError,
    decrementPendingRequest,
    checkAndIncrementPendingRequest,
-@@ -313,7 +312,7 @@ async function resolveSegmentContent(client, streamId, expectedCreatedAt) {
+@@ -351,7 +350,7 @@ async function resolveSegmentContent(client, streamId, expectedCreatedAt) {
        ? liveContent
        : ((await GenerationJobManager.getResumeState(streamId, expectedCreatedAt))
            ?.aggregatedContent ?? []);
@@ -961,11 +963,12 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
  }
  
  /**
-@@ -331,14 +330,15 @@ async function persistRePauseProgress({ req, client, job, streamId, conversation
+@@ -376,15 +375,17 @@ async function persistRePauseProgress({
    if (!responseMessageId) {
      return;
    }
 -  const content = await resolveSegmentContent(client, streamId, job.createdAt);
+-  stampApprovalDecisions(content, pendingAction, req.body.decisions);
 -  const { userSubmittedPaths, userSubmittedMessageFieldPaths } = getResumeProvenance({
 -    content,
 -    pendingAction: meta.pendingAction,
@@ -973,9 +976,11 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
 -    existingPaths: meta.userSubmittedPaths,
 -    existingMessageFieldPaths: meta.userSubmittedMessageFieldPaths,
 -  });
++  const segment = await resolveSegmentContent(client, streamId, job.createdAt);
++  stampApprovalDecisions(segment, pendingAction, req.body.decisions);
 +  const { content, userSubmittedPaths, userSubmittedMessageFieldPaths } =
 +    projectResumedMessageContent({
-+      content: await resolveSegmentContent(client, streamId, job.createdAt),
++      content: segment,
 +      retainedContent: meta.retainedContent,
 +      pendingAction: meta.pendingAction,
 +      body: req.body,
@@ -984,10 +989,10 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
 +    });
    const attachments = await resolveAccumulatedAttachments({
      client,
-     conversationId,
-@@ -361,8 +361,8 @@ async function persistRePauseProgress({ req, client, job, streamId, conversation
-       conversationId,
-       ...(content.length > 0 && { content }),
+     userId,
+@@ -412,8 +413,8 @@ async function persistRePauseProgress({
+         ...resumedTokenCount(client, content),
+       }),
        ...(attachments.length > 0 && { attachments }),
 -      ...(userSubmittedPaths.length > 0 && { userSubmittedPaths }),
 -      ...(userSubmittedMessageFieldPaths.length > 0 && { userSubmittedMessageFieldPaths }),
@@ -996,11 +1001,12 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
        unfinished: true,
        user: userId,
      },
-@@ -464,14 +464,15 @@ async function finalizeResumedTurn({
+@@ -526,15 +527,16 @@ async function finalizeResumedTurn({
    // Parity with the normal agents path (AgentClient strips these before saving):
    // drop empty/malformed tool_call parts so a resumed turn can't persist an invalid
    // part that breaks reload/rendering.
 -  const content = filterMalformedContentParts(rawContent);
+-  stampApprovalDecisions(content, pendingAction, req.body.decisions);
 -  const { userSubmittedPaths, userSubmittedMessageFieldPaths } = getResumeProvenance({
 -    content,
 -    pendingAction: meta.pendingAction,
@@ -1008,6 +1014,7 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
 -    existingPaths: meta.userSubmittedPaths,
 -    existingMessageFieldPaths: meta.userSubmittedMessageFieldPaths,
 -  });
++  stampApprovalDecisions(rawContent, pendingAction, req.body.decisions);
 +  const { content, userSubmittedPaths, userSubmittedMessageFieldPaths } =
 +    projectResumedMessageContent({
 +      content: rawContent,
@@ -1020,7 +1027,7 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
  
    /**
     * A resumed segment can end on an empty preempt boundary just as a fresh
-@@ -500,8 +501,8 @@ async function finalizeResumedTurn({
+@@ -565,8 +567,8 @@ async function finalizeResumedTurn({
      error: false,
      isCreatedByUser: false,
      user: userId,
@@ -1031,7 +1038,7 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
    };
    if (meta.agent_id ?? req.body?.agent_id) {
      responseMessage.agent_id = meta.agent_id ?? req.body.agent_id;
-@@ -1991,7 +1992,12 @@ const ResumeAgentController = async (req, res, next, initializeClient, addTitle)
+@@ -1934,7 +1936,12 @@ const ResumeAgentController = async (req, res, next, initializeClient, addTitle)
        // resumed segment keeps historical tool results byte-identical to the paused one.
        client.seedContextMeta?.(job.metadata?.contextMeta);
        if (client.contentParts) {
@@ -1046,10 +1053,10 @@ index 172846933731689eff6f79aabd23cdb8f070d91b..b95dbed1446f5f0c8d8f768d2dff3480
  
        const resumeClient = () =>
 diff --git a/api/server/routes/agents/__tests__/abort.spec.js b/api/server/routes/agents/__tests__/abort.spec.js
-index aee548279c2eb8191e27c6e94e1e8771ffb022bb..7decbfa39463c91c13355c12a9953f5bb35b7b51 100644
+index 42d5e007cb63a3a750a7a828dbde8341e80fa214..fff38d2526c560a14ad205dae8c70d6e5098fc69 100644
 --- a/api/server/routes/agents/__tests__/abort.spec.js
 +++ b/api/server/routes/agents/__tests__/abort.spec.js
-@@ -667,7 +667,14 @@ describe('Agent Abort Endpoint', () => {
+@@ -676,7 +676,14 @@ describe('Agent Abort Endpoint', () => {
                { path: '/content/0/tool_call/output', field: 'decision_response' },
              ],
            },
@@ -1065,7 +1072,7 @@ index aee548279c2eb8191e27c6e94e1e8771ffb022bb..7decbfa39463c91c13355c12a9953f5b
            text: 'Partial response...',
          };
          mockGenerationJobManager.abortJob.mockImplementation(async (_streamId, options) => {
-@@ -686,7 +693,7 @@ describe('Agent Abort Endpoint', () => {
+@@ -695,7 +702,7 @@ describe('Agent Abort Endpoint', () => {
              messageId: responseMessageId,
              parentMessageId: userMessageId,
              conversationId: jobStreamId,
@@ -1074,7 +1081,7 @@ index aee548279c2eb8191e27c6e94e1e8771ffb022bb..7decbfa39463c91c13355c12a9953f5b
              text: 'Partial response...',
              sender: 'TestAgent',
              endpoint: 'anthropic',
-@@ -695,9 +702,9 @@ describe('Agent Abort Endpoint', () => {
+@@ -704,9 +711,9 @@ describe('Agent Abort Endpoint', () => {
              unfinished: true,
              error: false,
              isCreatedByUser: false,
@@ -1177,7 +1184,7 @@ index d59f60b0e40d7bf9fddb7dbf42a1493c01ac83c2..b82ce240e49d395d7eddca11d9fc85b1
 +  });
  });
 diff --git a/client/src/hooks/SSE/__tests__/useResumableSSE.spec.ts b/client/src/hooks/SSE/__tests__/useResumableSSE.spec.ts
-index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6ef560b6b 100644
+index 87887b7cf0d8080206ed7cf8a7e312cadda79087..77ac8bcb1329fd16827a9e941bc458638bef9020 100644
 --- a/client/src/hooks/SSE/__tests__/useResumableSSE.spec.ts
 +++ b/client/src/hooks/SSE/__tests__/useResumableSSE.spec.ts
 @@ -1,4 +1,5 @@
@@ -1186,11 +1193,13 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
  import { getDefaultStore } from 'jotai';
  import { QueryClient } from '@tanstack/react-query';
  import { renderHook as renderBareHook, act, waitFor } from '@testing-library/react';
-@@ -11,10 +12,18 @@ import {
+@@ -13,10 +14,19 @@ import {
    StepTypes,
    request,
  } from 'librechat-data-provider';
+-import type { TConversation, TMessage, TSubmission } from 'librechat-data-provider';
 +import type {
++  TConversation,
 +  Agents,
 +  TMessage,
 +  TSubmission,
@@ -1199,14 +1208,13 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +  TMessageContentParts,
 +} from 'librechat-data-provider';
  import type { RenderHookOptions, RenderHookResult } from '@testing-library/react';
--import type { TMessage, TSubmission } from 'librechat-data-provider';
  import type { Query, QueryKey } from '@tanstack/react-query';
  import type { ReactNode } from 'react';
 +import type { StreamStatusResponse } from '~/data-provider';
  import {
    activeUsageResponseIdFamily,
    liveTokensFamily,
-@@ -78,7 +87,7 @@ jest.mock('sse.js', () => {
+@@ -86,7 +96,7 @@ jest.mock('sse.js', () => {
  const mockRedirectIfTwoFactorSetupPayload = jest.fn((_payload: unknown) => false);
  const mockSetQueryData = jest.fn();
  const mockGetQueryData = jest.fn();
@@ -1215,7 +1223,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
  const mockInvalidateQueries = jest.fn();
  const mockRemoveQueries = jest.fn();
  const mockBackingQueryClient = new QueryClient();
-@@ -90,7 +99,6 @@ const mockFindAll = jest.fn((_queryKey?: QueryKey): Query[] => []);
+@@ -98,7 +108,6 @@ const mockFindAll = jest.fn((_queryKey?: QueryKey): Query[] => []);
  const mockQueryClient = {
    setQueryData: mockSetQueryData,
    getQueryData: mockGetQueryData,
@@ -1223,7 +1231,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
    invalidateQueries: mockInvalidateQueries,
    removeQueries: mockRemoveQueries,
    cancelQueries: mockCancelQueries,
-@@ -196,20 +204,34 @@ jest.mock('~/Providers/ChatSettingsContext', () => {
+@@ -211,20 +220,34 @@ jest.mock('~/Providers/ChatSettingsContext', () => {
      ...actual.defaultChatSettings,
      auth: { token: 'test-token', isAuthenticated: true },
    };
@@ -1260,7 +1268,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
    GENERATION_PROTOCOL_VERSION: 2,
    generationProtocolHeaders: () => ({ 'X-LibreChat-Generation-Protocol': '2' }),
    getGenerationProtocolVersion: (value: unknown) =>
-@@ -283,6 +305,7 @@ jest.mock('librechat-data-provider', () => {
+@@ -295,6 +318,7 @@ jest.mock('librechat-data-provider', () => {
      ...actual,
      dataService: {
        ...actual.dataService,
@@ -1268,17 +1276,17 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
        getConversationById: (...args: unknown[]) => mockGetConversationById(...args),
      },
      createPayload: jest.fn(() => ({
-@@ -310,7 +333,9 @@ import type { PendingSteer } from '@librechat/chat';
- import type { Transport } from '~/hooks/Chat/contract';
- import { ChatTransportContext, defaultChatTransport } from '~/Providers/ChatTransportContext';
+@@ -321,7 +345,9 @@ import { selectLocalSteersForQueue, ABORT_SWEEP_STATUSES } from '~/hooks/SSE/res
+ import { appStreamHost } from '~/Providers/StreamHostContext';
+ import type { PendingSteer } from '@librechat/chat';
  import {
 +  useEventHandlers,
    useResumableSSE,
 +  useStepHandler,
    StreamHostProvider,
+   submissionByIndex,
    recoveryDispositionsFamily,
-   queuedMessagesByConvoId,
-@@ -419,6 +444,7 @@ const advanceRetryTimer = async (ms: number) => {
+@@ -432,6 +458,7 @@ const advanceRetryTimer = async (ms: number) => {
  describe('useResumableSSE', () => {
    beforeEach(() => {
      getDefaultStore().set(recoveryDispositionsFamily(CONV_ID), {});
@@ -1286,7 +1294,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      mockSSEInstances.length = 0;
      localStorage.clear();
      mockErrorHandler.mockClear();
-@@ -430,9 +456,9 @@ describe('useResumableSSE', () => {
+@@ -443,9 +470,9 @@ describe('useResumableSSE', () => {
      mockSetIsSubmitting.mockClear();
      mockSetQueryData.mockClear();
      mockGetQueryData.mockReset();
@@ -1299,7 +1307,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      );
      mockInvalidateQueries.mockClear();
      mockRemoveQueries.mockClear();
-@@ -783,10 +809,7 @@ describe('useResumableSSE', () => {
+@@ -783,10 +810,7 @@ describe('useResumableSSE', () => {
      };
      const messages = [{ messageId: 'saved-response', conversationId: 'stream-123', text: 'Done' }];
      mockGetConversationById.mockResolvedValue(persisted);
@@ -1311,22 +1319,33 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      const chatHelpers = buildChatHelpers();
      const { unmount } = renderHook(() =>
        useResumableSSE(
-@@ -1411,18 +1434,28 @@ describe('useResumableSSE', () => {
+@@ -1414,18 +1438,39 @@ describe('useResumableSSE', () => {
      unmount();
    });
  
 -  it('still completes 404 cleanup when the status claim fails', async () => {
 -    mockFetchStreamStatus.mockRejectedValue(new Error('network down'));
-+  it('defers 404 cleanup until a failed status claim recovers', async () => {
-+    jest.useFakeTimers();
-+    mockFetchStreamStatus.mockRejectedValueOnce(new Error('network down'));
- 
--    const { unmount } = await render404Scenario(CONV_ID);
-+    const { unmount, chatHelpers } = await render404Scenario(CONV_ID);
+-
++  it('does not convert anything when the 404 status claim returns no parked steers', async () => {
+     const { unmount } = await render404Scenario(CONV_ID);
      await act(async () => {
        await Promise.resolve();
      });
  
++    expect(mockConvertSteersToQueued).not.toHaveBeenCalled();
++    expect(mockSetRunEnd).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'aborted' }));
++    unmount();
++  });
++
++  it('defers 404 cleanup until a failed status claim recovers', async () => {
++    jest.useFakeTimers();
++    mockFetchStreamStatus.mockRejectedValueOnce(new Error('network down'));
++
++    const { unmount, chatHelpers } = await render404Scenario(CONV_ID);
++    await act(async () => {
++      await Promise.resolve();
++    });
++
      expect(mockErrorHandler).not.toHaveBeenCalled();
      expect(mockConvertSteersToQueued).not.toHaveBeenCalled();
 +    expect(mockSetRunEnd).not.toHaveBeenCalled();
@@ -1343,7 +1362,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      unmount();
    });
  
-@@ -2551,6 +2584,7 @@ describe('useResumableSSE', () => {
+@@ -2681,6 +2726,7 @@ describe('useResumableSSE', () => {
  
    it('drops an awaited synthesized reconciliation after conversation B starts', async () => {
      const conversationB = 'conv-b-789';
@@ -1351,7 +1370,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      (request.post as jest.Mock)
        .mockResolvedValueOnce({
          streamId: CONV_ID,
-@@ -2565,7 +2599,7 @@ describe('useResumableSSE', () => {
+@@ -2695,7 +2741,7 @@ describe('useResumableSSE', () => {
          generationProtocolVersion: 2,
        });
      let resolveMessages!: (value: TMessage[]) => void;
@@ -1360,7 +1379,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
        () =>
          new Promise<TMessage[]>((resolve) => {
            resolveMessages = resolve;
-@@ -2606,7 +2640,7 @@ describe('useResumableSSE', () => {
+@@ -2736,7 +2782,7 @@ describe('useResumableSSE', () => {
          }),
        });
      });
@@ -1369,7 +1388,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
  
      rerender({ current: submissionB });
      await waitFor(() => expect(mockSSEInstances).toHaveLength(2));
-@@ -2620,6 +2654,7 @@ describe('useResumableSSE', () => {
+@@ -2750,6 +2796,7 @@ describe('useResumableSSE', () => {
      mockSetShowStopButton.mockClear();
      mockSettleAppliedSteerParts.mockClear();
  
@@ -1377,7 +1396,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      await act(async () => {
        resolveMessages([]);
        await Promise.resolve();
-@@ -2635,6 +2670,7 @@ describe('useResumableSSE', () => {
+@@ -2765,6 +2812,7 @@ describe('useResumableSSE', () => {
      expect(mockSetIsSubmitting).not.toHaveBeenCalledWith(false);
      expect(mockSetShowStopButton).not.toHaveBeenCalledWith(false);
      expect(generationB.close).not.toHaveBeenCalled();
@@ -1385,7 +1404,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      unmount();
    });
  
-@@ -2731,7 +2767,7 @@ describe('useResumableSSE', () => {
+@@ -2861,7 +2909,7 @@ describe('useResumableSSE', () => {
      expect(mockFinalHandler).not.toHaveBeenCalled();
      expect(mockSetRunEnd).not.toHaveBeenCalled();
  
@@ -1394,7 +1413,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
  
      expect(mockSSEInstances).toHaveLength(sseCount + 1);
      expect(getLastSSE()._url).toContain('resume=true');
-@@ -2770,7 +2806,7 @@ describe('useResumableSSE', () => {
+@@ -2900,7 +2948,7 @@ describe('useResumableSSE', () => {
      expect(mockErrorHandler).not.toHaveBeenCalled();
      expect(mockSetRunEnd).not.toHaveBeenCalled();
  
@@ -1403,28 +1422,32 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
  
      expect(mockSSEInstances).toHaveLength(sseCount + 1);
      expect(getLastSSE()._url).toContain('resume=true');
-@@ -3029,14 +3065,15 @@ describe('useResumableSSE', () => {
+@@ -3159,7 +3207,7 @@ describe('useResumableSSE', () => {
      unmount();
    });
  
 -  it('does not publish a completed run when synthesized persistence cannot be fetched', async () => {
 +  it('retries synthesized terminal recovery when persisted messages cannot be fetched', async () => {
-+    jest.useFakeTimers();
+     jest.useFakeTimers();
      (request.post as jest.Mock).mockResolvedValue({
        streamId: CONV_ID,
-       status: 'started',
+@@ -3167,7 +3215,7 @@ describe('useResumableSSE', () => {
        generationCreatedAt: 1000,
        generationProtocolVersion: 2,
      });
--    mockFetchQuery.mockRejectedValueOnce(new Error('message refetch failed'));
+-    mockFetchQuery.mockRejectedValue(new Error('message refetch failed'));
 +    mockGetMessagesByConvoId.mockRejectedValueOnce(new Error('message refetch failed'));
      mockFetchStreamStatus.mockResolvedValue({ active: false, generationProtocolVersion: 2 });
      const submission = buildSubmission();
      const chatHelpers = buildChatHelpers();
-@@ -3062,13 +3099,26 @@ describe('useResumableSSE', () => {
+@@ -3193,17 +3241,26 @@ describe('useResumableSSE', () => {
  
      expect(mockFinalHandler).not.toHaveBeenCalled();
      expect(mockErrorHandler).not.toHaveBeenCalled();
+-    await advanceRetryTimer(30_000);
+-    await advanceRetryTimer(30_000);
+-    await flushMicrotasks();
+-
 -    expect(mockSetRunEnd).toHaveBeenCalledWith(
 -      expect.objectContaining({ conversationId: CONV_ID, outcome: 'error' }),
 -    );
@@ -1454,7 +1477,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      unmount();
    });
  
-@@ -3079,7 +3129,7 @@ describe('useResumableSSE', () => {
+@@ -3214,7 +3271,7 @@ describe('useResumableSSE', () => {
        generationCreatedAt: 1000,
        generationProtocolVersion: 2,
      });
@@ -1463,7 +1486,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      mockFetchStreamStatus.mockResolvedValue({ active: false, generationProtocolVersion: 2 });
      const submission = buildSubmission();
      const chatHelpers = buildChatHelpers();
-@@ -3545,7 +3595,7 @@ describe('useResumableSSE', () => {
+@@ -3680,7 +3737,7 @@ describe('useResumableSSE', () => {
    });
  
    it('completes an applied authoritative final without requiring a client persistence refetch', async () => {
@@ -1472,7 +1495,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      const submission = buildSubmission();
      const chatHelpers = buildChatHelpers();
  
-@@ -3570,7 +3620,7 @@ describe('useResumableSSE', () => {
+@@ -3705,7 +3762,7 @@ describe('useResumableSSE', () => {
        finalPayload,
        expect.objectContaining(submission),
      );
@@ -1481,7 +1504,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      expect(mockSetRunEnd).toHaveBeenCalledWith(
        expect.objectContaining({ conversationId: CONV_ID, outcome: 'completed' }),
      );
-@@ -4961,163 +5011,778 @@ describe('useResumableSSE', () => {
+@@ -5160,291 +5217,1370 @@ describe('useResumableSSE', () => {
      unmount();
    });
  
@@ -1678,23 +1701,6 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 -    expect(mockSSEInstances).toHaveLength(countAtCeiling);
 -    unmount();
 -  });
--
--  it('does not complete a terminal retry-ceiling status when persisted messages cannot be fetched', async () => {
--    jest.useFakeTimers();
--    mockFetchStreamStatus.mockResolvedValue({
--      active: false,
--      status: 'complete',
--      streamId: CONV_ID,
--      createdAt: 1000,
--      resumeState: { pendingSteers: [], aggregatedContent: [] },
--    });
--    mockFetchQuery.mockRejectedValueOnce(new Error('message refetch failed'));
--    const submission = {
--      ...buildSubmission(),
--      resumeStreamId: CONV_ID,
--      resumeGenerationCreatedAt: 1000,
--    } as TSubmission & { resumeStreamId: string; resumeGenerationCreatedAt: number };
--    const chatHelpers = buildChatHelpers();
 +    recoilCallback.mockRestore();
 +    const clearStepMaps = jest.spyOn(step.result.current, 'clearStepMaps');
 +    const eventHandlers = jest.mocked(useEventHandlers);
@@ -1707,8 +1713,32 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      ...step.result.current,
 +    }));
  
--    const { unmount } = renderHook(() => useResumableSSE(submission, chatHelpers));
--    await flushMicrotasks();
+-  it.each(['recovers', 'exhausts retries', 'unmounts', 'finds a newer active run'])(
+-    '%s after a terminal history read fails at the retry ceiling',
+-    async (result) => {
+-      jest.useFakeTimers();
+-      mockFetchStreamStatus.mockResolvedValue({
+-        active: false,
+-        status: 'complete',
+-        streamId: CONV_ID,
+-        createdAt: 1000,
+-        resumeState: { pendingSteers: [], aggregatedContent: [] },
+-      });
+-      const persisted = [
+-        { messageId: 'recovered-terminal-reply', conversationId: CONV_ID } as TMessage,
+-      ];
+-      mockFetchQuery.mockRejectedValue(new Error('message refetch failed'));
+-      if (result === 'recovers') {
+-        mockFetchQuery
+-          .mockRejectedValueOnce(new Error('message refetch failed'))
+-          .mockResolvedValueOnce(persisted);
+-      }
+-      const submission = {
+-        ...buildSubmission(),
+-        resumeStreamId: CONV_ID,
+-        resumeGenerationCreatedAt: 1000,
+-      } as TSubmission & { resumeStreamId: string; resumeGenerationCreatedAt: number };
+-      const chatHelpers = buildChatHelpers();
 +    const reasoningStep: Agents.RunStep = {
 +      id: 'reasoning-1',
 +      runId: 'resp-1',
@@ -1778,14 +1808,11 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      ]);
 +    };
  
--    for (const delay of [1_000, 2_000, 4_000, 8_000, 16_000]) {
--      await act(async () => {
--        getLastSSE()._emit('error');
--        await Promise.resolve();
+-      const { unmount } = renderHook(() => useResumableSSE(submission, chatHelpers));
 +    let unmount: (() => void) | undefined;
 +    try {
 +      ({ unmount } = renderHook(() => useResumableSSE(submission, chatHelpers)));
-+      await flushMicrotasks();
+       await flushMicrotasks();
 +      const initialSSE = getLastSSE();
 +      expect(initialSSE._url).toContain('resume=true');
 +      expect(submission.editPrefixFirstPartFolded).toBeUndefined();
@@ -1800,14 +1827,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +            delta: { content: [{ type: ContentTypes.THINK, think: ' continued' }] },
 +          },
 +        });
-       });
--      await advanceRetryTimer(delay);
--    }
--    await act(async () => {
--      getLastSSE()._emit('error');
--      await Promise.resolve();
--    });
--    await flushMicrotasks();
++      });
 +      expect(messages[1].content).toEqual(parts);
 +      act(() => step.result.current.flushPendingDeltas());
 +      expect(messages[1].content).toEqual([
@@ -1819,15 +1839,10 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +        },
 +      ]);
  
--    expect(mockSetRunEnd).toHaveBeenCalledWith(
--      expect.objectContaining({ conversationId: CONV_ID, outcome: 'error' }),
--    );
--    expect(mockSetRunEnd).not.toHaveBeenCalledWith(
--      expect.objectContaining({ outcome: 'completed' }),
--    );
--    expect(mockConvertLocalSteersToQueued).not.toHaveBeenCalled();
--    unmount();
--  });
+-      for (const delay of [1_000, 2_000, 4_000, 8_000, 16_000]) {
+-        await act(async () => {
+-          getLastSSE()._emit('error');
+-          await Promise.resolve();
 +      act(() => {
 +        emit(initialSSE, {
 +          event: StepEvents.ON_REASONING_DELTA,
@@ -1852,8 +1867,14 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +            id: textStep.id,
 +            delta: { content: [{ type: ContentTypes.TEXT, text: 'Answer' }] },
 +          },
-+        });
-+      });
+         });
+-        await advanceRetryTimer(delay);
+-      }
+-      await act(async () => {
+-        getLastSSE()._emit('error');
+-        await Promise.resolve();
+       });
+-      await flushMicrotasks();
 +      expect(messages[1].content).toHaveLength(4);
 +      expect(messages[1].content?.[3]).toEqual({
 +        ...phase,
@@ -1875,10 +1896,14 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      await advanceRetryTimer(20);
 +      expectResponse(' continued live', 'Answer live');
  
--  /**
--   * The stream runs on a raw XHR, so the interceptor that turns an enrollment 403 into the setup
--   * redirect never sees it. Without the explicit branch the condition looks like a transport
--   * failure and burns the whole reconnect ladder on a request the server is bound to refuse.
+-      const historyReads = () =>
+-        mockFetchQuery.mock.calls.filter(
+-          ([options]) => options.queryKey?.[0] === QueryKeys.messages,
+-        ).length;
+-      expect(historyReads()).toBe(1);
+-      expect(mockSetRunEnd).not.toHaveBeenCalled();
+-      if (result === 'unmounts') unmount();
+-      if (result === 'finds a newer active run') {
 +      let reasoning = ' continued live';
 +      let text = 'Answer live during gap';
 +      for (const suffix of [' after reconnect', ' again']) {
@@ -1899,10 +1924,11 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +            { type: ContentTypes.TEXT, text, phase: 'final_answer' },
 +          ],
 +        };
-+        mockFetchStreamStatus.mockResolvedValue({
-+          active: true,
-+          status: 'running',
-+          streamId: CONV_ID,
+         mockFetchStreamStatus.mockResolvedValue({
+           active: true,
+           status: 'running',
+           streamId: CONV_ID,
+-          createdAt: 2000,
 +          createdAt: 1000,
 +          resumeState,
 +        });
@@ -2382,15 +2408,19 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +   * The stream runs on a raw XHR, so the interceptor that turns an enrollment 403 into the setup
 +   * redirect never sees it. Without the explicit branch the condition looks like a transport
 +   * failure and burns the whole reconnect ladder on a request the server is bound to refuse.
-    */
-   const enrollmentBody = JSON.stringify({
-     code: 'two_factor_enrollment_required',
-@@ -5131,80 +5796,585 @@ describe('useResumableSSE', () => {
-     const submission = buildSubmission();
-     const chatHelpers = buildChatHelpers();
- 
--    const { unmount } = renderHook(() => useResumableSSE(submission, chatHelpers));
--    await flushMicrotasks();
++   */
++  const enrollmentBody = JSON.stringify({
++    code: 'two_factor_enrollment_required',
++    twoFASetupRequired: true,
++    tempToken: 'setup-token',
++  });
++
++  it('leaves for setup on an enrollment 403 instead of reconnecting', async () => {
++    jest.useFakeTimers();
++    mockRedirectIfTwoFactorSetupPayload.mockReturnValue(true);
++    const submission = buildSubmission();
++    const chatHelpers = buildChatHelpers();
++
 +    const { unmount } = renderHook(() => useResumableSSE(submission, chatHelpers));
 +    await flushMicrotasks();
 +
@@ -2605,9 +2635,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      expect(mockSetDrainAfterAbort.mock.invocationCallOrder[0]).toBeLessThan(
 +        mockSetRunEnd.mock.invocationCallOrder[0],
 +      );
- 
--    const sse = getLastSSE();
--    const sseCount = mockSSEInstances.length;
++
 +      const retiredSSE = getLastSSE();
 +      await advanceRetryTimer(60_000);
 +      await act(async () => {
@@ -2619,11 +2647,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      unmount();
 +    },
 +  );
- 
--    await act(async () => {
--      sse._emit('error', { responseCode: 403, data: enrollmentBody });
--    });
--    await advanceRetryTimer(60000);
++
 +  it.each(['active', 'inconclusive', 'unavailable'])(
 +    'keeps a synthesized missing-history recovery pending when status is %s',
 +    async (state) => {
@@ -2667,12 +2691,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      unmount();
 +    },
 +  );
- 
--    expect(mockRedirectIfTwoFactorSetupPayload).toHaveBeenCalledWith(enrollmentBody);
--    expect(mockSSEInstances.length).toBe(sseCount);
--    expect(mockErrorHandler).not.toHaveBeenCalled();
--    unmount();
--  });
++
 +  it.each(
 +    [undefined, 0, 2, 8].flatMap((maxRetries) =>
 +      ['http', 'frame', 'unnegotiated-http'].flatMap((kind) =>
@@ -2727,11 +2746,31 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +              }),
 +            });
 +          }
-+        });
-+        await flushMicrotasks();
+         });
+-      }
+-      await advanceRetryTimer(30_000);
+-      await flushMicrotasks();
+-
+-      if (result === 'recovers') {
+-        expect(historyReads()).toBe(2);
+-        expect(mockSetRunEnd).toHaveBeenCalledWith(
+-          expect.objectContaining({ conversationId: CONV_ID, outcome: 'completed' }),
+-        );
+-      } else if (result === 'exhausts retries') {
+-        expect(historyReads()).toBe(2);
+-        expect(mockSetRunEnd).not.toHaveBeenCalled();
+-        await advanceRetryTimer(30_000);
+         await flushMicrotasks();
+-        expect(historyReads()).toBe(3);
+-        expect(mockSetRunEnd).toHaveBeenCalledWith(
+-          expect.objectContaining({ conversationId: CONV_ID, outcome: 'error' }),
+-        );
+-        expect(mockConvertLocalSteersToQueued).not.toHaveBeenCalled();
+-      } else {
+-        expect(historyReads()).toBe(1);
+-        expect(mockSetRunEnd).not.toHaveBeenCalled();
 +      };
- 
--  it('keeps reconnecting on a 403 that is not an enrollment response', async () => {
++
 +      const delays = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000];
 +      for (const delay of delays.slice(0, maxRetries ?? 5)) {
 +        await receiveTerminal();
@@ -2740,7 +2779,8 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +        expect(getLastSSE()).toBe(failedSSE);
 +        await advanceRetryTimer(1);
 +        expect(getLastSSE()).not.toBe(failedSSE);
-+      }
+       }
+-      if (result !== 'unmounts') unmount();
 +      await receiveTerminal();
 +      const pausedSSE = getLastSSE();
 +      await advanceRetryTimer(60_000);
@@ -2783,11 +2823,24 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      window.dispatchEvent(new Event('online'));
 +      document.dispatchEvent(new Event('visibilitychange'));
 +      expect(mockSSEInstances).toHaveLength(countAfterUnmount);
-+    },
-+  );
-+
+     },
+   );
+ 
+-  /**
+-   * The stream runs on a raw XHR, so the interceptor that turns an enrollment 403 into the setup
+-   * redirect never sees it. Without the explicit branch the condition looks like a transport
+-   * failure and burns the whole reconnect ladder on a request the server is bound to refuse.
+-   */
+-  const enrollmentBody = JSON.stringify({
+-    code: 'two_factor_enrollment_required',
+-    twoFASetupRequired: true,
+-    tempToken: 'setup-token',
+-  });
+-
+-  it('leaves for setup on an enrollment 403 instead of reconnecting', async () => {
 +  it('applies late config to a pending terminal frame retry without restarting the generation', async () => {
      jest.useFakeTimers();
+-    mockRedirectIfTwoFactorSetupPayload.mockReturnValue(true);
 +    (request.post as jest.Mock).mockResolvedValue({
 +      streamId: CONV_ID,
 +      generationCreatedAt: 1000,
@@ -2806,7 +2859,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 -    const sseCount = mockSSEInstances.length;
 -
      await act(async () => {
--      sse._emit('error', { responseCode: 403, data: JSON.stringify({ message: 'Forbidden' }) });
+-      sse._emit('error', { responseCode: 403, data: enrollmentBody });
 +      getLastSSE()._emit('message', {
 +        data: JSON.stringify({
 +          final: true,
@@ -2819,7 +2872,23 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +      });
      });
 -    await advanceRetryTimer(60000);
-+    await flushMicrotasks();
+-
+-    expect(mockRedirectIfTwoFactorSetupPayload).toHaveBeenCalledWith(enrollmentBody);
+-    expect(mockSSEInstances.length).toBe(sseCount);
+-    expect(mockErrorHandler).not.toHaveBeenCalled();
+-    unmount();
+-  });
+-
+-  it('keeps reconnecting on a 403 that is not an enrollment response', async () => {
+-    jest.useFakeTimers();
+-    const submission = buildSubmission();
+-    const chatHelpers = buildChatHelpers();
+-
+-    const { unmount } = renderHook(() => useResumableSSE(submission, chatHelpers));
+     await flushMicrotasks();
+-
+-    const sse = getLastSSE();
+-    const sseCount = mockSSEInstances.length;
 +    const failedSSE = getLastSSE();
 +    expect(mockGetMessagesByConvoId).toHaveBeenCalledTimes(1);
 +    mockStartupConfig = { resumableStreams: { terminalRecoveryMaxRetries: 0 } };
@@ -2829,11 +2898,14 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
 +    expect(mockSetRunEnd).not.toHaveBeenCalled();
 +    expect(mockSetIsSubmitting).not.toHaveBeenCalledWith(false);
  
+     await act(async () => {
+-      sse._emit('error', { responseCode: 403, data: JSON.stringify({ message: 'Forbidden' }) });
++      window.dispatchEvent(new Event('online'));
+     });
+-    await advanceRetryTimer(60000);
+-
 -    /** Only enrollment may short-circuit; every other 403 keeps the existing recovery. */
 -    expect(mockSSEInstances.length).toBeGreaterThan(sseCount);
-+    await act(async () => {
-+      window.dispatchEvent(new Event('online'));
-+    });
 +    expect(getLastSSE()).not.toBe(failedSSE);
 +    expect(request.post).toHaveBeenCalledTimes(1);
      unmount();
@@ -3022,7 +3094,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
    it.each([undefined, 500, 503])(
      'does not call errorHandler for responseCode %s (reconnect path)',
      async (responseCode) => {
-@@ -5475,7 +6645,7 @@ describe('useResumableSSE', () => {
+@@ -5715,7 +6851,7 @@ describe('useResumableSSE', () => {
          isCreatedByUser: false,
        },
      ] as TMessage[];
@@ -3031,7 +3103,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      const submission = buildSubmission();
      const chatHelpers = buildChatHelpers();
  
-@@ -5492,7 +6662,7 @@ describe('useResumableSSE', () => {
+@@ -5732,7 +6868,7 @@ describe('useResumableSSE', () => {
      });
      await flushMicrotasks();
  
@@ -3040,13 +3112,14 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      expect(mockSSEInstances).toHaveLength(sseCount + 1);
      expect(getLastSSE()._url).toBe(
        '/api/agents/chat/stream/stream-epoch?resume=true&generationCreatedAt=1000&generationProtocolVersion=2',
-@@ -5505,15 +6675,12 @@ describe('useResumableSSE', () => {
+@@ -5745,16 +6881,12 @@ describe('useResumableSSE', () => {
      });
      await flushMicrotasks();
  
 -    expect(mockFetchQuery).toHaveBeenCalledWith({
--      queryKey: [QueryKeys.messages, CONV_ID],
+-      queryKey: [QueryKeys.messages, CONV_ID, expect.any(String)],
 -      queryFn: expect.any(Function),
+-      cacheTime: 0,
 -    });
 +    expect(mockGetMessagesByConvoId).toHaveBeenCalledWith(CONV_ID);
      expect(mockSettleAppliedSteerParts).toHaveBeenCalledWith(CONV_ID, persisted);
@@ -3058,7 +3131,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      mockFetchStreamStatus.mockResolvedValue({
        active: true,
        streamId: 'stream-123',
-@@ -5523,6 +6690,17 @@ describe('useResumableSSE', () => {
+@@ -5764,6 +6896,17 @@ describe('useResumableSSE', () => {
      });
      const submission = buildSubmission();
      const chatHelpers = buildChatHelpers();
@@ -3076,7 +3149,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
  
      const { unmount } = renderHook(() => useResumableSSE(submission, chatHelpers));
      await flushMicrotasks();
-@@ -5537,13 +6715,37 @@ describe('useResumableSSE', () => {
+@@ -5778,13 +6921,37 @@ describe('useResumableSSE', () => {
      });
      await flushMicrotasks();
  
@@ -3118,7 +3191,7 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
      mockFetchStreamStatus.mockResolvedValue({
        active: false,
        status: 'complete',
-@@ -5556,17 +6758,34 @@ describe('useResumableSSE', () => {
+@@ -5797,17 +6964,34 @@ describe('useResumableSSE', () => {
      const { unmount } = renderHook(() => useResumableSSE(submission, chatHelpers));
      await flushMicrotasks();
  
@@ -3159,10 +3232,10 @@ index df3f7a2477e1faf2b0ed719a5e62a071a92e9b42..d368ece90c70e20b3de38584493a54d6
    });
  
 diff --git a/client/src/hooks/SSE/__tests__/useResumeOnLoad.spec.tsx b/client/src/hooks/SSE/__tests__/useResumeOnLoad.spec.tsx
-index 02a9dc8c5ae2153365053bacc883d9b087ec5d4f..ee5f99c15c34ed73fb5c7b114cf4aa3ed509a132 100644
+index 3cbddd2e9e05c82317fa15f404883431c2321f35..fde6a6ba32b1bf714800e3f60923da4a63a3c1a9 100644
 --- a/client/src/hooks/SSE/__tests__/useResumeOnLoad.spec.tsx
 +++ b/client/src/hooks/SSE/__tests__/useResumeOnLoad.spec.tsx
-@@ -2617,6 +2617,101 @@ describe('useResumeOnLoad', () => {
+@@ -3270,6 +3270,101 @@ describe('useResumeOnLoad', () => {
      ]);
    });
  
@@ -3265,7 +3338,7 @@ index 02a9dc8c5ae2153365053bacc883d9b087ec5d4f..ee5f99c15c34ed73fb5c7b114cf4aa3e
      const staleChip: PendingSteer = {
        steerId: 'stale-1',
 diff --git a/client/src/hooks/SSE/__tests__/useStepHandler.spec.ts b/client/src/hooks/SSE/__tests__/useStepHandler.spec.ts
-index 3e15e0e51acab957a894e3cca8db9f1ecaa57bbe..36fda50fb3af17b0557620163f9c0cad6f4f703c 100644
+index 9c4c1aa180c48144fb7abad1b25370e2440f093b..92fd47a16f8fd9fdacf8b4139a6cebb9f6f20a0b 100644
 --- a/client/src/hooks/SSE/__tests__/useStepHandler.spec.ts
 +++ b/client/src/hooks/SSE/__tests__/useStepHandler.spec.ts
 @@ -10,6 +10,7 @@ import {
@@ -3276,7 +3349,7 @@ index 3e15e0e51acab957a894e3cca8db9f1ecaa57bbe..36fda50fb3af17b0557620163f9c0cad
  } from 'librechat-data-provider';
  import {
    activeSubagentPanel,
-@@ -30,6 +31,7 @@ import type {
+@@ -32,6 +33,7 @@ import type {
    SubagentUpdateEvent,
    PtcToolCallEvent,
    Agents,
@@ -3284,7 +3357,7 @@ index 3e15e0e51acab957a894e3cca8db9f1ecaa57bbe..36fda50fb3af17b0557620163f9c0cad
  } from 'librechat-data-provider';
  import type { ActiveSubagentPanel } from '@librechat/chat/react';
  import type { PtcTrace, PtcTraceEntry } from '~/common';
-@@ -3837,6 +3839,63 @@ describe('useStepHandler', () => {
+@@ -3108,6 +3110,63 @@ describe('useStepHandler', () => {
        ...overrides,
      });
  
@@ -3348,7 +3421,7 @@ index 3e15e0e51acab957a894e3cca8db9f1ecaa57bbe..36fda50fb3af17b0557620163f9c0cad
      it('signals parent-index discovery on child lifecycle events, not every progress delta', () => {
        const onSubagentIndexChange = jest.fn();
        const { result } = renderHook(
-@@ -4502,6 +4561,65 @@ describe('useStepHandler', () => {
+@@ -3726,6 +3785,65 @@ describe('useStepHandler', () => {
     * spaces. These cases pin the states no other suite constructs.
     */
    describe('edit-prefix index space across resume', () => {
@@ -3414,7 +3487,7 @@ index 3e15e0e51acab957a894e3cca8db9f1ecaa57bbe..36fda50fb3af17b0557620163f9c0cad
      const textPart = (text: string): TMessageContentParts =>
        ({ type: ContentTypes.TEXT, [ContentTypes.TEXT]: text }) as TMessageContentParts;
  
-@@ -4652,7 +4770,7 @@ describe('useStepHandler', () => {
+@@ -3876,7 +3994,7 @@ describe('useStepHandler', () => {
        expect(response?.content?.[0]).toMatchObject({ [ContentTypes.TEXT]: 'kept a' });
        expect(
          (submission as { editPrefixFirstPartFolded?: boolean }).editPrefixFirstPartFolded,
@@ -3423,7 +3496,7 @@ index 3e15e0e51acab957a894e3cca8db9f1ecaa57bbe..36fda50fb3af17b0557620163f9c0cad
      });
  
      it('records when the first completion part actually folds into the retained tail', () => {
-@@ -4688,6 +4806,61 @@ describe('useStepHandler', () => {
+@@ -3912,6 +4030,61 @@ describe('useStepHandler', () => {
        ).toBe(true);
      });
  
@@ -3486,10 +3559,10 @@ index 3e15e0e51acab957a894e3cca8db9f1ecaa57bbe..36fda50fb3af17b0557620163f9c0cad
        const commentary = {
          type: ContentTypes.TEXT,
 diff --git a/client/src/hooks/SSE/events.ts b/client/src/hooks/SSE/events.ts
-index f30adb923fa01621137078e26ace476d9fc74f94..db4bc071ca1b2192f101a3fdbb74b4c6e21e3ae6 100644
+index b0a2f81c8c58d793d664e5a12205f944b31a5651..b0eeba81b3098fb8826165bd21fd827cb415fb10 100644
 --- a/client/src/hooks/SSE/events.ts
 +++ b/client/src/hooks/SSE/events.ts
-@@ -82,13 +82,16 @@ export default function useResumableEvents({
+@@ -117,13 +117,16 @@ export default function useResumableEvents({
     */
    const stepHandler = useCallback(
      (...[event, submission]: Parameters<typeof rawStepHandler>) => {
@@ -3512,44 +3585,19 @@ index f30adb923fa01621137078e26ace476d9fc74f94..db4bc071ca1b2192f101a3fdbb74b4c6
      },
      [rawStepHandler, run],
    );
-diff --git a/client/src/hooks/SSE/resumable.ts b/client/src/hooks/SSE/resumable.ts
-index 9b82a4e4b6bf22357620f9c2fc351b1c6d65f899..db77bc2f66853aaf5b955e2af2439316ecb521ae 100644
---- a/client/src/hooks/SSE/resumable.ts
-+++ b/client/src/hooks/SSE/resumable.ts
-@@ -1,11 +1,10 @@
- import { useCallback, useRef, useLayoutEffect } from 'react';
-+import { DEFAULT_TERMINAL_RECOVERY_MAX_RETRIES } from 'librechat-data-provider';
- import {
-   documentVisibility,
-   applyActivityLabelPart,
--  offsetActivityPhaseBoundary,
-   findActivityLabelMessageIndex,
- } from '@librechat/chat';
--import { DEFAULT_TERMINAL_RECOVERY_MAX_RETRIES } from 'librechat-data-provider';
- import type { ResumableServices, ResumableStreamParams } from '@librechat/chat/react';
- import type { ResumableParts } from '@librechat/chat';
- import {
-@@ -30,7 +29,6 @@ const resumableParts: ResumableParts = {
-   findSteerTarget: findSteerMessageIndex,
-   applyActivityLabel: applyActivityLabelPart,
-   findActivityLabelTarget: findActivityLabelMessageIndex,
--  offsetActivityPhaseBoundary,
-   applyReasoningLabel,
-   findReasoningLabelTarget: findReasoningLabelMessageIndex,
- };
 diff --git a/e2e/setup/fake-model.js b/e2e/setup/fake-model.js
-index 12ca077c8fd5facdb15cb1b0d08e3201f9897e2b..8abb27b8bd3825b74a00e9d8e84e3cec35232427 100644
+index 4a2b8f29a7d0b5aae1d50328a9ba52f4eac491ab..ebd7180fc483b91a6286af398f328d614236a131 100644
 --- a/e2e/setup/fake-model.js
 +++ b/e2e/setup/fake-model.js
-@@ -45,6 +45,7 @@ const THINK_REPLY_MARKER = 'E2E_THINK_REPLY:';
- const LONG_THINK_REPLY_MARKER = 'E2E_LONG_THINK_REPLY:';
- const LONG_THINK_WORDS = 400;
- const SLOW_THINK_REPLY_MARKER = 'E2E_SLOW_THINK_REPLY:';
+@@ -78,6 +78,7 @@ const OUTPUT_BUDGET_PARTIAL_MARKER = 'E2E_OUTPUT_BUDGET_PARTIAL:';
+ const TRUNCATED_TOOL_CALL_MARKER = 'E2E_TRUNCATED_TOOL_CALL:';
+ /** `E2E_REPORT_TOOL_HISTORY:<label>`: reports every replayed AI tool_call and tool message in history. */
+ const REPORT_TOOL_HISTORY_MARKER = 'E2E_REPORT_TOOL_HISTORY:';
 +const RETAINED_PREFIX_MARKER = 'E2E_RETAINED_PREFIX:';
  const COUNTED_REPLY_MARKER = 'E2E_COUNTED_REPLY:';
  const ORDERED_REPLY_MARKER = 'E2E_ORDERED_REPLY:';
  const SLOW_REPLY_MARKER = 'E2E_SLOW_REPLY:';
-@@ -3829,6 +3830,20 @@ function resolveResponses({ graph, messages, text, toolNames }) {
+@@ -4624,6 +4625,20 @@ function resolveResponses({ graph, messages, text, toolNames, conversationId })
      return approvalToolResponses(approvalLabel, toolNames);
    }
  
@@ -3824,7 +3872,7 @@ index 0000000000000000000000000000000000000000..355d8d85b060506911f5b9c81cb7642e
 +  });
 +}
 diff --git a/packages/api/src/agents/hitl/preflight.ts b/packages/api/src/agents/hitl/preflight.ts
-index cf965eded8e9fd9e223f837d79c5028725066c02..80adfa4c2dcb74edfdaeaf997ad041bae05ca234 100644
+index 64ac9b6d68e07a47f43d6572c68f67e4317f09ac..bf0668578bf4a9d92a18ac8140adb49087448b09 100644
 --- a/packages/api/src/agents/hitl/preflight.ts
 +++ b/packages/api/src/agents/hitl/preflight.ts
 @@ -3,6 +3,7 @@ import type {
@@ -3843,7 +3891,7 @@ index cf965eded8e9fd9e223f837d79c5028725066c02..80adfa4c2dcb74edfdaeaf997ad041ba
  import { attachAskUserQuestionAnswer } from './resume';
  
  interface ResumePreflightBody {
-@@ -80,6 +82,17 @@ export function getResumeProvenance({
+@@ -81,6 +83,17 @@ export function getResumeProvenance({
    };
  }
  
@@ -3862,10 +3910,10 @@ index cf965eded8e9fd9e223f837d79c5028725066c02..80adfa4c2dcb74edfdaeaf997ad041ba
   * Build and inspect the exact model-bound projection for a HITL continuation.
   * The legacy controller supplies lifecycle state and database adapters; all
 diff --git a/packages/api/src/agents/hitl/protection.ts b/packages/api/src/agents/hitl/protection.ts
-index 601e243a6631f25d6b2e3e380f75bc5ce991129c..6e6f81d3f3e550baf0af4b1112fb48c44503598d 100644
+index 8ffab5942d38207e43454e661d12f3007bf0a3e3..2c0e5e195ef3c98274733ef0c5c7cef6ebfe4a66 100644
 --- a/packages/api/src/agents/hitl/protection.ts
 +++ b/packages/api/src/agents/hitl/protection.ts
-@@ -1162,48 +1162,10 @@ export function getUserFacingResumeError(
+@@ -1183,48 +1183,10 @@ export function getUserFacingResumeError(
    return typeof error?.message === 'string' ? error.message : GENERIC_RESUME_ERROR;
  }
  
@@ -3918,6 +3966,40 @@ index 601e243a6631f25d6b2e3e380f75bc5ce991129c..6e6f81d3f3e550baf0af4b1112fb48c4
  
  /** Map user decisions to the exact assistant fields they mutate during resume. */
  export function getResumeUserSubmittedPaths(
+diff --git a/packages/api/src/agents/stop.ts b/packages/api/src/agents/stop.ts
+index f65da9b680c9ce6cc0848d90762ba52156180522..519f0a26d0ecd0a7042f3cd81d3918e3040deb69 100644
+--- a/packages/api/src/agents/stop.ts
++++ b/packages/api/src/agents/stop.ts
+@@ -553,6 +553,9 @@ async function persistStoppedTurn(
+   const { streamId, user, agents } = input;
+   const persistenceErrors: unknown[] = [];
+   const { jobData, text, content } = pending;
++  const userSubmittedPaths = pending.userSubmittedPaths ?? jobData?.userSubmittedPaths;
++  const userSubmittedMessageFieldPaths =
++    pending.userSubmittedMessageFieldPaths ?? jobData?.userSubmittedMessageFieldPaths;
+   /** `abortJob` treats a delivered `created` event as a real turn even when every streamed
+    * part is filtered out (for example, an interrupt before the model's first non-whitespace
+    * token). Its normal FINAL therefore carries an empty unfinished assistant. Persist that
+@@ -620,13 +623,13 @@ async function persistStoppedTurn(
+       ...partialAssistantFields(jobData),
+       error: false,
+       isCreatedByUser: false,
+-      ...(Array.isArray(jobData.userSubmittedPaths) &&
+-        jobData.userSubmittedPaths.length > 0 && {
+-          userSubmittedPaths: jobData.userSubmittedPaths,
++      ...(Array.isArray(userSubmittedPaths) &&
++        userSubmittedPaths.length > 0 && {
++          userSubmittedPaths,
+         }),
+-      ...(Array.isArray(jobData.userSubmittedMessageFieldPaths) &&
+-        jobData.userSubmittedMessageFieldPaths.length > 0 && {
+-          userSubmittedMessageFieldPaths: jobData.userSubmittedMessageFieldPaths,
++      ...(Array.isArray(userSubmittedMessageFieldPaths) &&
++        userSubmittedMessageFieldPaths.length > 0 && {
++          userSubmittedMessageFieldPaths,
+         }),
+       /** The run published its compact context meta onto the job ahead of each model call;
+        * the stopped response must carry it so the next turn seeds the same tiers. A job
 diff --git a/packages/api/src/protection/provenance.ts b/packages/api/src/protection/provenance.ts
 index a6bd48771f440e5130896dd883fe4b336e3f4ee7..0c565d4d6b833490834e486aebd7eeab38910303 100644
 --- a/packages/api/src/protection/provenance.ts
@@ -3973,26 +4055,26 @@ index a6bd48771f440e5130896dd883fe4b336e3f4ee7..0c565d4d6b833490834e486aebd7eeab
  const HITL_MESSAGE_FILTER_FIELD_SET = new Set<string>(HITL_MESSAGE_FILTER_FIELDS);
  const STORED_MESSAGE_SUBMITTED_ROOTS = new Set([
 diff --git a/packages/api/src/stream/GenerationJobManager.ts b/packages/api/src/stream/GenerationJobManager.ts
-index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55c05a9935 100644
+index 3cb1b7bbb50328a279e1fd5ee1d074e4253e25e0..3b681e2704d71f3c57a25b60b8fc5cefc03c0b27 100644
 --- a/packages/api/src/stream/GenerationJobManager.ts
 +++ b/packages/api/src/stream/GenerationJobManager.ts
-@@ -42,6 +42,7 @@ import type {
- import type { AgentStartupTelemetry } from '~/agents/startup';
+@@ -60,6 +60,7 @@ import type { StepEvent, WrittenArgs } from './internal/args';
  import type { RecoveredSteerPayload } from './SteerRecovery';
  import type { SteerContentView } from './SteeringLifecycle';
+ import type { DecisionAuditor } from '~/agents/hitl/audit';
 +import type { MessageContentProvenance } from './retained';
  import type { GenerationJobStore } from '~/app/metrics';
  import type * as t from '~/types';
  import {
-@@ -99,6 +100,7 @@ import { markAbortedCompactionContent } from '~/agents/compaction';
- import { ApprovalLifecycle, pausePersistenceActionId } from './ApprovalLifecycle';
- import { projectPendingMCPOAuthPrompts } from '~/mcp/oauth/resume';
- import { sanitizeJobMetadata, isListedChatJob } from './metadata';
+@@ -98,6 +99,7 @@ import { isRecoveredSteerPayload, RecoveredSteerPayloadMismatchError } from './S
+ import { getSafeErrorText, getSafeErrorMetadata } from '~/utils/errors';
+ import { bindProtectedTelemetry } from '~/protection/telemetry';
+ import { projectTerminalEvent } from './terminalProjection';
 +import { projectRetainedMessageContent } from './retained';
+ import { assertJobStoreV2 } from './jobStoreCapabilities';
+ import { terminalOutcome } from './terminalOutcome';
  
- /** Terminal error surfaced to a client still attached when its approval window lapses. */
- const APPROVAL_EXPIRED_ERROR = 'Approval expired before a decision was made';
-@@ -359,16 +361,6 @@ function buildTerminalPersistenceReconcile(
+@@ -439,16 +441,6 @@ function buildTerminalPersistenceReconcile(
    };
  }
  
@@ -4009,22 +4091,28 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
  /** Rewrites `/content/N/...` paths recorded against the unfiltered content onto
   * the filtered abort content, dropping paths whose part was filtered out. A
   * path past the end of the content names no part and is left as recorded. */
-@@ -3137,6 +3129,8 @@ class GenerationJobManagerClass {
+@@ -3606,6 +3598,8 @@ class GenerationJobManagerClass {
          userMessage: jobData.userMessage,
          responseMessageId: jobData.responseMessageId,
          isRegenerate: jobData.isRegenerate,
 +        retainedContentPending: jobData.retainedContentPending,
 +        retainedContent: jobData.retainedContent,
          mcpRequestBody: jobData.mcpRequestBody,
-         userSubmittedPaths: jobData.userSubmittedPaths,
-         userSubmittedMessageFieldPaths: jobData.userSubmittedMessageFieldPaths,
-@@ -5036,8 +5030,15 @@ class GenerationJobManagerClass {
-        * tier that produced its bytes, not the one seen before the claim. */
+         eventProject: jobData.eventProject,
+         ephemeralRun: jobData.ephemeralRun,
+@@ -5716,8 +5710,6 @@ class GenerationJobManagerClass {
        try {
          const refreshed = await this.jobStore.getJob(streamId);
--        if (refreshed?.createdAt === jobData.createdAt && refreshed.contextMeta != null) {
--          jobData = { ...jobData, contextMeta: refreshed.contextMeta };
-+        if (refreshed?.createdAt === jobData.createdAt) {
+         if (refreshed?.createdAt === jobData.createdAt) {
+-          if (refreshed.contextMeta != null)
+-            jobData = { ...jobData, contextMeta: refreshed.contextMeta };
+           // Output can arrive after the initial read, but only after admission writes this pair.
+           if (refreshed.eventProject != null) {
+             jobData = {
+@@ -5727,6 +5719,14 @@ class GenerationJobManagerClass {
+               createdEventEmitted: refreshed.createdEventEmitted,
+             };
+           }
 +          jobData = {
 +            ...jobData,
 +            contextMeta: refreshed.contextMeta ?? jobData.contextMeta,
@@ -4036,7 +4124,7 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
          }
        } catch (metadataError) {
          logger.warn(
-@@ -5054,7 +5055,13 @@ class GenerationJobManagerClass {
+@@ -5743,7 +5743,13 @@ class GenerationJobManagerClass {
        // Answer stamps use ordinals from the unfiltered chunk reconstruction.
        // Filter only after the transform so sparse/empty/OAuth parts cannot
        // shift a retained ID-less ask answer onto a different tool call.
@@ -4051,7 +4139,7 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
        // A stopped compaction is unfinished rather than failed, so the row keeps
        // the abort shape, plus the marker that keeps it identifiable as the
        // compaction's own turn instead of an answer to its parent.
-@@ -5075,19 +5082,25 @@ class GenerationJobManagerClass {
+@@ -5764,19 +5770,25 @@ class GenerationJobManagerClass {
  
        /** Final event for abort */
        const userMessageId = jobData.userMessage?.messageId;
@@ -4085,7 +4173,7 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
  
        const abortFinalEvent: t.ServerSentEvent = {
          final: true,
-@@ -5135,6 +5148,8 @@ class GenerationJobManagerClass {
+@@ -5826,6 +5838,8 @@ class GenerationJobManagerClass {
          jobData,
          content: abortContent,
          finalEvent: abortFinalEvent,
@@ -4094,8 +4182,8 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
          text,
          collectedUsage,
          ...(pendingSteers.length > 0 && { pendingSteers }),
-@@ -6576,6 +6591,20 @@ class GenerationJobManagerClass {
-         ]);
+@@ -7355,6 +7369,20 @@ class GenerationJobManagerClass {
+         writtenArgs = recoveryContentSnapshot?.writtenArgs;
        }
  
 +      if (
@@ -4115,7 +4203,7 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
        if (pendingOverflow != null && recoveryStartedAt != null) {
          const contentSnapshot = recoveryContentSnapshot;
          const reconstructedEvents = this._isRedis
-@@ -8375,6 +8404,27 @@ class GenerationJobManagerClass {
+@@ -9372,6 +9400,27 @@ class GenerationJobManagerClass {
      await this.jobStore.updateJob(streamId, updates, generationId);
    }
  
@@ -4143,7 +4231,7 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
    /** Stages exact detached terminal evidence in the generation-owned job outbox
     * and verifies the epoch-fenced write before the external result leaves memory. */
    async persistAgentEventDetachedTerminalEvidence(
-@@ -9124,6 +9174,12 @@ class GenerationJobManagerClass {
+@@ -10467,6 +10516,12 @@ class GenerationJobManagerClass {
      ) {
        return null;
      }
@@ -4156,10 +4244,10 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
      if (jobData.earlyBufferOverflow?.persistencePending === true) {
        const initialCreatedAt = jobData.createdAt;
        jobData = await this.waitForFinalizedEarlyBufferOverflow(streamId, jobData);
-@@ -9310,6 +9366,13 @@ class GenerationJobManagerClass {
-     return {
+@@ -10654,6 +10709,13 @@ class GenerationJobManagerClass {
        runSteps: effectiveRunSteps,
        aggregatedContent,
+       userMessage: resumeUserMessage(jobData),
 +      retainedContent:
 +        jobData.retainedContent == null
 +          ? undefined
@@ -4167,19 +4255,20 @@ index ceaf6e5acf9887e62e315951a4afa3e69f459fa8..9b6b5d7e3e519fcef58a67419e520d55
 +              parts: jobData.retainedContent.parts,
 +              type: jobData.retainedContent.type,
 +            }),
-       userMessage: jobData.userMessage,
        responseMessageId: jobData.responseMessageId,
        isRegenerate: jobData.isRegenerate,
+       conversationId: jobData.conversationId,
 diff --git a/packages/api/src/stream/__tests__/RedisJobStore.spec.ts b/packages/api/src/stream/__tests__/RedisJobStore.spec.ts
-index e24ebb5d8cf8c7a16f3f75c3ff537adfa9009707..7c7ab75f822eda268309e0199e7c3a9eba5a7c14 100644
+index 2d7dfa73f1ef59cbe775eda886abc90b2835a964..5b08c22427ba30ceb53ef02437ec95bcb4b52f40 100644
 --- a/packages/api/src/stream/__tests__/RedisJobStore.spec.ts
 +++ b/packages/api/src/stream/__tests__/RedisJobStore.spec.ts
-@@ -1,3 +1,4 @@
+@@ -1,4 +1,5 @@
+ import { logger } from '@librechat/data-schemas';
 +import { ContentTypes } from 'librechat-data-provider';
  import type { Cluster } from 'ioredis';
- import { InMemoryJobStore } from '../implementations/InMemoryJobStore';
- import { RedisJobStore } from '../implementations/RedisJobStore';
-@@ -44,6 +45,42 @@ function jobHashFromCreationCall(call: unknown[]): Record<string, string> {
+ import type { SerializableJobData } from '../interfaces/IJobStore';
+ import { InMemoryEventTransport } from '../implementations/InMemoryEventTransport';
+@@ -48,6 +49,42 @@ function jobHashFromCreationCall(call: unknown[]): Record<string, string> {
  }
  
  describe('RedisJobStore', () => {
@@ -4473,10 +4562,10 @@ index a9177a9ff81e263fd7fcc7ae9f4f724c894b2a8c..a40c1d95ae8e8666d2b367e982784e07
  ): part is PersistableAbortContentPart {
    if (!isRecord(part)) {
 diff --git a/packages/api/src/stream/implementations/RedisJobStore.ts b/packages/api/src/stream/implementations/RedisJobStore.ts
-index 2f398f9ca607c7101f08c702b37cf844199a328a..a02ddff513a3f25c55365bb36a506dfdf50d1abb 100644
+index 93e0f83b9aa2ef57f7732c85fd91daa50d3b9539..5b277eeb8b7791b86096c4805f0d9b7169a81f52 100644
 --- a/packages/api/src/stream/implementations/RedisJobStore.ts
 +++ b/packages/api/src/stream/implementations/RedisJobStore.ts
-@@ -5816,6 +5816,9 @@ export class RedisJobStore implements IJobStoreV2 {
+@@ -6316,6 +6316,9 @@ export class RedisJobStore implements IJobStoreV2 {
        responseMessageId: data.responseMessageId || undefined,
        isRegenerate: data.isRegenerate != null ? data.isRegenerate === '1' : undefined,
        compact: data.compact != null ? data.compact === '1' : undefined,
@@ -4484,13 +4573,13 @@ index 2f398f9ca607c7101f08c702b37cf844199a328a..a02ddff513a3f25c55365bb36a506dfd
 +        data.retainedContentPending != null ? data.retainedContentPending === '1' : undefined,
 +      retainedContent: data.retainedContent ? JSON.parse(data.retainedContent) : undefined,
        mcpRequestBody: data.mcpRequestBody ? JSON.parse(data.mcpRequestBody) : undefined,
-       userSubmittedPaths: data.userSubmittedPaths ? JSON.parse(data.userSubmittedPaths) : undefined,
-       userSubmittedMessageFieldPaths: data.userSubmittedMessageFieldPaths
+       eventProject: data.eventProject ? JSON.parse(data.eventProject) : undefined,
+       ephemeralRun: data.ephemeralRun ? JSON.parse(data.ephemeralRun) : undefined,
 diff --git a/packages/api/src/stream/index.ts b/packages/api/src/stream/index.ts
-index bd0bb0cca17ea580885692207da0808cd9994a32..b48e49f6f81378600785637419e5edee344d0fc6 100644
+index afa0c19e06bd0614924e5093ba785776d1951953..faa250bbafc17b005c1cdcda41bdd9d6bc7454b8 100644
 --- a/packages/api/src/stream/index.ts
 +++ b/packages/api/src/stream/index.ts
-@@ -96,6 +96,8 @@ export type {
+@@ -99,6 +99,8 @@ export type {
    ProjectedMessageFields,
    TransientMessageField,
  } from './terminalProjection';
@@ -4500,18 +4589,18 @@ index bd0bb0cca17ea580885692207da0808cd9994a32..b48e49f6f81378600785637419e5edee
  // Implementations (for advanced use cases)
  export { InMemoryJobStore } from './implementations/InMemoryJobStore';
 diff --git a/packages/api/src/stream/interfaces/IJobStore.ts b/packages/api/src/stream/interfaces/IJobStore.ts
-index b7f3b6f70fea20f60667288f263b5e88e5bd6492..3a251511ccba3a4c63c055110524faed581a4959 100644
+index d01cfd02f0bbf710f1745a97fb92a4d09f53fd4c..5bfb782b26e9c7e1a8b498c74b1ab16f6e2891f1 100644
 --- a/packages/api/src/stream/interfaces/IJobStore.ts
 +++ b/packages/api/src/stream/interfaces/IJobStore.ts
-@@ -22,6 +22,7 @@ import type { ResolvedAskUserQuestion } from '~/agents/hitl/resume';
- import type { RecoveredSteerPayload } from '../SteerRecovery';
- import type { AuthoredSkillBinding } from '~/agents/authored';
+@@ -34,6 +34,7 @@ import type { RunTrigger } from '~/agents/authority/trigger';
+ import type { EventProjectBinding } from '~/types/stream';
  import type { MCPRuntimeRequestBody } from '~/mcp/types';
+ import type { WrittenArgs } from '../internal/args';
 +import type { RetainedContent } from '../retained';
+ import type { StreamEvent } from '~/types/events';
  
  /**
-  * Detached Event Actor execution guarantee advertised by a generation store.
-@@ -181,6 +182,10 @@ export interface SerializableJobData {
+@@ -223,6 +224,10 @@ export interface SerializableJobData {
    /** Whether this generation is a manual context compaction; the abort paths
     * read it to stamp the stopped row with the compaction's identity. */
    compact?: boolean;
@@ -4521,17 +4610,17 @@ index b7f3b6f70fea20f60667288f263b5e88e5bd6492..3a251511ccba3a4c63c055110524faed
 +  retainedContent?: RetainedContent;
    /** Exact normalized MCP placeholder identity for this turn. */
    mcpRequestBody?: MCPRuntimeRequestBody;
-   /** Exact assistant-message fields authored by the user during this running job. */
-@@ -509,6 +514,8 @@ export type JobMetadataPatch = Partial<
+   /** A model-only run's settings and tool toggles, which a turn queued or
+@@ -596,6 +601,8 @@ export type JobMetadataPatch = Partial<
      | 'responseMessageId'
      | 'isRegenerate'
      | 'compact'
 +    | 'retainedContentPending'
 +    | 'retainedContent'
      | 'mcpRequestBody'
-     | 'userSubmittedPaths'
-     | 'userSubmittedMessageFieldPaths'
-@@ -936,6 +943,9 @@ export interface AbortResult {
+     | 'ephemeralRun'
+     | 'codeApprovalMode'
+@@ -1064,6 +1071,9 @@ export interface AbortResult {
    content: Agents.MessageContentComplex[];
    /** Final event to send to client */
    finalEvent: unknown;
@@ -4541,7 +4630,7 @@ index b7f3b6f70fea20f60667288f263b5e88e5bd6492..3a251511ccba3a4c63c055110524faed
    /** Concatenated text from all content parts for token counting fallback */
    text: string;
    /** Collected usage metadata from all models for token spending */
-@@ -966,6 +976,7 @@ export function isStopConfirmed(result: AbortResult | null | undefined): boolean
+@@ -1094,6 +1104,7 @@ export function isStopConfirmed(result: AbortResult | null | undefined): boolean
  export interface ResumeState {
    runSteps: Agents.RunStep[];
    aggregatedContent: Agents.MessageContentComplex[];
@@ -4550,11 +4639,11 @@ index b7f3b6f70fea20f60667288f263b5e88e5bd6492..3a251511ccba3a4c63c055110524faed
    responseMessageId?: string;
    conversationId?: string;
 diff --git a/packages/api/src/stream/metadata.ts b/packages/api/src/stream/metadata.ts
-index b41b14bb758b511afd63d60756fcba273c302283..f0b8d95cf5a503a59d854b55eea80d7b528578ba 100644
+index dad24d89063f13d997af28f3a67d0159eb289a6a..026ab01731c02b6447f1daa1b284e328bd818e98 100644
 --- a/packages/api/src/stream/metadata.ts
 +++ b/packages/api/src/stream/metadata.ts
-@@ -49,6 +49,12 @@ export function buildGenerationStartedResponse(input: {
-   return { ...input, status: 'started' };
+@@ -114,6 +114,12 @@ export function partialAssistantFields(
+     : {};
  }
  
 +export function getRetainedContentMetadata(
@@ -4565,8 +4654,8 @@ index b41b14bb758b511afd63d60756fcba273c302283..f0b8d95cf5a503a59d854b55eea80d7b
 +
  export function sanitizeJobMetadata(metadata: Partial<GenerationJobMetadata>): JobMetadataPatch {
    const patch: JobMetadataPatch = {};
-   if (metadata.terminalPersistenceOwner !== undefined)
-@@ -66,6 +72,12 @@ export function sanitizeJobMetadata(metadata: Partial<GenerationJobMetadata>): J
+   if (metadata.assistantProtected === true) patch.assistantProtected = true;
+@@ -146,6 +152,12 @@ export function sanitizeJobMetadata(metadata: Partial<GenerationJobMetadata>): J
    if (metadata.compact !== undefined) {
      patch.compact = metadata.compact;
    }
@@ -4581,10 +4670,10 @@ index b41b14bb758b511afd63d60756fcba273c302283..f0b8d95cf5a503a59d854b55eea80d7b
    }
 diff --git a/packages/api/src/stream/retained.ts b/packages/api/src/stream/retained.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d882acc98a2232b7741131085bdeef5b7e31588e
+index 0000000000000000000000000000000000000000..249a77c6e95c17ead9ba1ce8359312a76f6740cd
 --- /dev/null
 +++ b/packages/api/src/stream/retained.ts
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,150 @@
 +import {
 +  ContentTypes,
 +  mergeEditedMessageContent,
@@ -4596,6 +4685,7 @@ index 0000000000000000000000000000000000000000..d882acc98a2232b7741131085bdeef5b
 +  TMessageContentParts,
 +  UserSubmittedMessageFieldPath,
 +} from 'librechat-data-provider';
++import type { MessageContentProvenance, RetainedContent } from '../types/retained';
 +import {
 +  mergeUserSubmittedPaths,
 +  mergeUserSubmittedMessageFieldPaths,
@@ -4603,12 +4693,7 @@ index 0000000000000000000000000000000000000000..d882acc98a2232b7741131085bdeef5b
 +import { isPersistableAbortContentPart } from './abortContent';
 +import { compactContentParts } from '~/utils/content';
 +
-+export interface MessageContentProvenance {
-+  userSubmittedPaths?: readonly string[];
-+  userSubmittedMessageFieldPaths?: readonly UserSubmittedMessageFieldPath[];
-+}
-+
-+export type RetainedContent = Agents.RetainedContent & MessageContentProvenance;
++export type { MessageContentProvenance, RetainedContent } from '../types/retained';
 +
 +interface EditedContent {
 +  index: number;
@@ -4739,19 +4824,33 @@ index 0000000000000000000000000000000000000000..d882acc98a2232b7741131085bdeef5b
 +    ),
 +  };
 +}
+diff --git a/packages/api/src/types/retained.ts b/packages/api/src/types/retained.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..29ff0f6f5bdb7c4d1de73720ab25fd2bbd4eb805
+--- /dev/null
++++ b/packages/api/src/types/retained.ts
+@@ -0,0 +1,8 @@
++import type { Agents, UserSubmittedMessageFieldPath } from 'librechat-data-provider';
++
++export interface MessageContentProvenance {
++  userSubmittedPaths?: readonly string[];
++  userSubmittedMessageFieldPaths?: readonly UserSubmittedMessageFieldPath[];
++}
++
++export type RetainedContent = Agents.RetainedContent & MessageContentProvenance;
 diff --git a/packages/api/src/types/stream.ts b/packages/api/src/types/stream.ts
-index e1c0fc5cfef85e83fd3104b6d3fa5eec5c47c452..8fc6e4533046a979f19423056548c0515da1a364 100644
+index 8ad8a027fc8fe30d19d2b616a0e05ec1f570fd12..e724e13eab1542649b31c63c1b604febffd8968b 100644
 --- a/packages/api/src/types/stream.ts
 +++ b/packages/api/src/types/stream.ts
-@@ -15,6 +15,7 @@ import type { EarlyBufferOverflowState } from './earlyBufferRecovery';
- import type { ResolvedAskUserQuestion } from '../agents/hitl/resume';
- import type { AuthoredSkillBinding } from '~/agents/authored';
- import type { MCPRuntimeRequestBody } from '../mcp/types';
-+import type { RetainedContent } from '../stream/retained';
- import type { ServerSentEvent } from './events';
+@@ -33,6 +33,7 @@ export interface EventProjectBinding {
+   conversationId: string;
+   revision: number;
+ }
++import type { RetainedContent } from './retained';
  
  export interface GenerationJobMetadata {
-@@ -38,6 +39,10 @@ export interface GenerationJobMetadata {
+   userId: string;
+@@ -67,6 +68,10 @@ export interface GenerationJobMetadata {
    /** Whether this generation is a manual context compaction; the abort paths
     * read it to stamp the stopped row with the compaction's identity. */
    compact?: boolean;
@@ -4763,25 +4862,22 @@ index e1c0fc5cfef85e83fd3104b6d3fa5eec5c47c452..8fc6e4533046a979f19423056548c051
     * resume does not reconstruct a different parent or overridden conversation. */
    mcpRequestBody?: MCPRuntimeRequestBody;
 diff --git a/packages/api/src/utils/content.ts b/packages/api/src/utils/content.ts
-index 31956cb3ed3d7246d5baa3bca91ee550f5420b73..b528f72a16cc9d75c7a9c435f7b7893745c79f09 100644
+index 76c26719cbecfe0c024956f19216574e8c95c89a..307e48b8bd19a1e0326ab89a04e6310c8c334914 100644
 --- a/packages/api/src/utils/content.ts
 +++ b/packages/api/src/utils/content.ts
-@@ -74,7 +74,13 @@ function rebaseBound(bound: number, retainedBefore: number[], sourceLength: numb
-  * Markers are copied rather than mutated: the caller's array stays in its own
-  * coordinate space, which the live stream and the resume snapshot still use.
-  */
+@@ -107,7 +107,10 @@ function isDroppedTruncatedToolCall(part: TMessageContentParts, truncatedTurn: b
+   return truncatedTurn ? isUnexecutedToolCall(part) : isFailedEmptyToolCall(part);
+ }
+ 
 -function compactContentParts(contentParts: TMessageContentParts[]): TMessageContentParts[] {
 +export function compactContentParts(
 +  contentParts: TMessageContentParts[],
-+  options?: {
-+    retain?: (part: TMessageContentParts) => boolean;
-+    indices?: Map<number, number>;
-+  },
++  options?: { retain?: (part: TMessageContentParts) => boolean; indices?: Map<number, number> },
 +): TMessageContentParts[] {
+   const truncatedTurn = hasToolCallTruncatedError(contentParts);
    const retained: TMessageContentParts[] = [];
    const retainedBefore: number[] = new Array<number>(contentParts.length + 1);
-   let phaseMarkerCount = 0;
-@@ -82,9 +88,10 @@ function compactContentParts(contentParts: TMessageContentParts[]): TMessageCont
+@@ -117,7 +120,7 @@ function compactContentParts(contentParts: TMessageContentParts[]): TMessageCont
    for (let index = 0; index < contentParts.length; index += 1) {
      retainedBefore[index] = retained.length;
      const part = contentParts[index];
@@ -4789,15 +4885,20 @@ index 31956cb3ed3d7246d5baa3bca91ee550f5420b73..b528f72a16cc9d75c7a9c435f7b78937
 +    if (!isRetainablePart(part) || (options?.retain != null && !options.retain(part))) {
        continue;
      }
+     if (isDroppedTruncatedToolCall(part, truncatedTurn)) {
+@@ -127,6 +130,7 @@ function compactContentParts(contentParts: TMessageContentParts[]): TMessageCont
+       }
+       continue;
+     }
 +    options?.indices?.set(index, retained.length);
      if (isPhaseMarker(part)) {
        phaseMarkerCount += 1;
      }
 diff --git a/packages/chat/src/core/__tests__/steps.spec.ts b/packages/chat/src/core/__tests__/steps.spec.ts
-index ac5e79940e3af291350b602d5d32b866f09589cd..8f2c2b2fed41752533d83fdda285bc7677e2f2f1 100644
+index 5dd64c8c58d2daf3a48bb12b30074dbdc5cef237..cdb5d7003a97b199b023be4f866a6ab337c08227 100644
 --- a/packages/chat/src/core/__tests__/steps.spec.ts
 +++ b/packages/chat/src/core/__tests__/steps.spec.ts
-@@ -286,7 +286,7 @@ describe('steps', () => {
+@@ -308,7 +308,7 @@ describe('steps', () => {
          0,
        );
  
@@ -4806,7 +4907,7 @@ index ac5e79940e3af291350b602d5d32b866f09589cd..8f2c2b2fed41752533d83fdda285bc76
        expect(result.message).toBe(response);
      });
  
-@@ -467,7 +467,14 @@ describe('steps', () => {
+@@ -489,7 +489,14 @@ describe('steps', () => {
  
      it('folds the first continued text into the last prefix part and reports it', () => {
        const step = messageStep('step-text', 0);
@@ -4822,7 +4923,7 @@ index ac5e79940e3af291350b602d5d32b866f09589cd..8f2c2b2fed41752533d83fdda285bc76
  
        expect(result.foldedEditPrefix).toBe(true);
        expect(result.message.content).toEqual([
-@@ -477,11 +484,84 @@ describe('steps', () => {
+@@ -499,11 +506,84 @@ describe('steps', () => {
      });
  
      it('does not fold across a phase boundary', () => {
@@ -4910,10 +5011,10 @@ index ac5e79940e3af291350b602d5d32b866f09589cd..8f2c2b2fed41752533d83fdda285bc76
        const think = messageStep('step-think', 1);
        const result = applyReasoningDelta(
 diff --git a/packages/chat/src/core/reducer.ts b/packages/chat/src/core/reducer.ts
-index b8fa103de318e968edf028af6920f00b326e6151..2fef9e984ee9d1c3ef9784a6b028f6ea2b3718ac 100644
+index 21cba0f409f47ebec88fe5bdd6a483e2086dad5f..aadb48f74bee5d0621eed08b194e7103c036ac45 100644
 --- a/packages/chat/src/core/reducer.ts
 +++ b/packages/chat/src/core/reducer.ts
-@@ -196,12 +196,24 @@ export function reduceStep(state: StreamState, event: StepEvent, ctx: StepContex
+@@ -209,12 +209,24 @@ export function reduceStep(state: StreamState, event: StepEvent, ctx: StepContex
      }
      const result =
        event.event === StepEvents.ON_MESSAGE_DELTA
@@ -4956,95 +5057,54 @@ index 157b4cd420ca933251f76effde4a110c55b10e9c..3ec40326c5751ca6e758e9dc42698716
    host.usage.bindResponse(sub.submission);
    const patcher = new ResponsePatcher(sub, host);
    const ctx: StreamContext = {
-diff --git a/packages/chat/src/core/resumable/host.ts b/packages/chat/src/core/resumable/host.ts
-index 2b225d119fb42dded26fe09a05c10c5c1ec95b5f..6e3f074771dc45c007195d872d1481b2aacfc11b 100644
---- a/packages/chat/src/core/resumable/host.ts
-+++ b/packages/chat/src/core/resumable/host.ts
-@@ -347,12 +347,6 @@ export interface ResumableParts {
-     event: TActivityLabelEvent,
-     fallbackMessageIds?: readonly (string | null | undefined)[],
-   ) => number;
--  /** Shifts a phase label's end boundary past an edit's retained prefix. */
--  offsetActivityPhaseBoundary: (
--    endIndex: number,
--    prefixLength: number,
--    foldedFirstPart: boolean,
--  ) => number;
-   applyReasoningLabel: (message: TMessage, event: TReasoningLabelEvent) => TMessage;
-   findReasoningLabelTarget: (messages: TMessage[], event: TReasoningLabelEvent) => number;
- }
 diff --git a/packages/chat/src/core/resumable/patches.ts b/packages/chat/src/core/resumable/patches.ts
-index 4581008457cbc56b40b0e3a64e5279bd3b85c2db..5a263c5f3e93c8371658cdb1208c37bfebc01ae0 100644
+index 75409b5561696d7a871adf6a8842ce92fdf6dc50..49de829ca181a08897f164161ffa86ca619c391c 100644
 --- a/packages/chat/src/core/resumable/patches.ts
 +++ b/packages/chat/src/core/resumable/patches.ts
-@@ -199,9 +199,13 @@ export class ResponsePatcher {
+@@ -144,15 +144,16 @@ export class ResponsePatcher {
     */
-   private editPrefixLength(): number {
+   private placement(): PlacementContext {
      const { sub } = this;
--    return sub.submission.editedContent != null && !sub.run.editPrefixCleared
--      ? (sub.submission.editPrefixLength ?? sub.submission.initialResponse?.content?.length ?? 0)
--      : 0;
-+    if (sub.run.editPrefixCleared) return 0;
+-    const prefixLength =
+-      sub.submission.editedContent != null && !sub.run.editPrefixCleared
+-        ? (sub.submission.editPrefixLength ?? sub.submission.initialResponse?.content?.length ?? 0)
+-        : 0;
+-    return {
+-      placeholderIds: this.livePlaceholderIds(),
+-      prefixLength,
+-      foldedFirstPart: sub.run.editPrefixFirstPartFolded,
+-    };
 +    const length =
 +      sub.submission.editPrefixLength ??
 +      (sub.submission.editedContent != null
 +        ? (sub.submission.initialResponse?.content?.length ?? 0)
 +        : 0);
-+    return length > 0 && sub.run.editPrefixFirstPartFolded === true ? length - 1 : length;
++    // A folded part changes the offset of every subsequent step and label.
++    const prefixLength = sub.run.editPrefixCleared
++      ? 0
++      : Math.max(0, length - (sub.run.editPrefixFirstPartFolded ? 1 : 0));
++    return { placeholderIds: this.livePlaceholderIds(), prefixLength };
    }
  
    /** Writes `updated` over the message at `index`, in the cache and the step handler's map. */
-@@ -341,29 +345,11 @@ export class ResponsePatcher {
-         phasePart.activity_label_type === 'phase' &&
-         typeof phasePart.activity_start_index === 'number'
-       ) {
--        let activityStartIndex = phasePart.activity_start_index + prefixLength;
--        const foldedFirstPart = run.editPrefixFirstPartFolded;
--        const targetContent = messages[index]?.content;
--        /** The step handler records an actual server-index-zero text/think
--         *  merge. An empty +prefix slot is insufficient evidence because
--         *  a delayed tool may not have materialized there yet. */
--        if (
--          phasePart.activity_start_index === 0 &&
--          activityStartIndex > 0 &&
--          foldedFirstPart &&
--          targetContent?.[activityStartIndex - 1] != null
--        ) {
--          activityStartIndex -= 1;
--        }
-         offsetPart = {
-           ...phasePart,
--          activity_start_index: activityStartIndex,
-+          activity_start_index: phasePart.activity_start_index + prefixLength,
-           ...(typeof phasePart.activity_end_index === 'number' && {
--            activity_end_index: host.parts.offsetActivityPhaseBoundary(
--              phasePart.activity_end_index,
--              prefixLength,
--              foldedFirstPart,
--            ),
-+            activity_end_index: phasePart.activity_end_index + prefixLength,
-           }),
-         };
-       }
-@@ -406,15 +392,7 @@ export class ResponsePatcher {
-       return;
-     }
-     const prefixLength = this.editPrefixLength();
--    let contentIndex = event.index + prefixLength;
--    if (
--      prefixLength > 0 &&
--      event.index === 0 &&
--      run.editPrefixFirstPartFolded &&
--      messages[messageIndex]?.content?.[contentIndex - 1]?.type === ContentTypes.THINK
--    ) {
--      contentIndex -= 1;
--    }
-+    const contentIndex = event.index + prefixLength;
-     const updated = host.parts.applyReasoningLabel(messages[messageIndex], {
-       ...event,
-       index: contentIndex,
+diff --git a/packages/chat/src/core/resumable/placement.ts b/packages/chat/src/core/resumable/placement.ts
+index 5fa79998c5a82ce46affc4e35335134051de9530..e9c341fb89e8f1637a34895acd90ecd8be72c192 100644
+--- a/packages/chat/src/core/resumable/placement.ts
++++ b/packages/chat/src/core/resumable/placement.ts
+@@ -220,7 +220,10 @@ export function placeResumedResponse({
+   const loadedContent = loaded?.content;
+   /** Require an existing content array so it is never swapped for `undefined`. */
+   const preservedLoadedContent =
+-    (resumedContent?.length ?? 0) === 0 && Array.isArray(loadedContent) && loadedContent.length > 0;
++    resumeState.retainedContent == null &&
++    (resumedContent?.length ?? 0) === 0 &&
++    Array.isArray(loadedContent) &&
++    loadedContent.length > 0;
+   const response = {
+     ...initialResponse,
+     ...loaded,
 diff --git a/packages/chat/src/core/resumable/resume.ts b/packages/chat/src/core/resumable/resume.ts
-index ad6cdc700ff73ed334cf907e199ac014866f2de2..dd3c61fec60b3d05707dc86b5134833f8c5fde65 100644
+index 959bea1cb0b6d9b606753654d096e40c3b0d80af..81e55bb4865fb7e952138ad20b262d14b0b23d67 100644
 --- a/packages/chat/src/core/resumable/resume.ts
 +++ b/packages/chat/src/core/resumable/resume.ts
 @@ -1,4 +1,9 @@
@@ -5080,7 +5140,7 @@ index ad6cdc700ff73ed334cf907e199ac014866f2de2..dd3c61fec60b3d05707dc86b5134833f
        (currentSubmission.initialResponse as TMessage | undefined)?.content,
      sender: resumeState.sender ?? currentSubmission.initialResponse?.sender,
      iconURL: preferDefinedString(currentSubmission.initialResponse?.iconURL, resumeState.iconURL),
-@@ -140,6 +152,14 @@ export const buildResumeEventSubmission = (
+@@ -141,6 +153,14 @@ export const buildResumeEventSubmission = (
      /** Carried so every consumer of the resumed submission (the merges below,
       *  the abort-error write) reads the same answer this resolved. */
      ...(anchoredUserMessage && { compact: true }),
@@ -5095,7 +5155,7 @@ index ad6cdc700ff73ed334cf907e199ac014866f2de2..dd3c61fec60b3d05707dc86b5134833f
    } as EventSubmission;
  };
  
-@@ -219,15 +239,19 @@ export function buildSubmissionFromResumeState(
+@@ -221,15 +241,19 @@ export function buildSubmissionFromResumeState(
            isCreatedByUser: true,
          } as TMessage)));
  
@@ -5118,7 +5178,7 @@ index ad6cdc700ff73ed334cf907e199ac014866f2de2..dd3c61fec60b3d05707dc86b5134833f
      isCreatedByUser: false,
      role: 'assistant',
      sender: responseMetadataMessage?.sender ?? resumeState.sender,
-@@ -266,6 +290,13 @@ export function buildSubmissionFromResumeState(
+@@ -268,6 +292,13 @@ export function buildSubmissionFromResumeState(
      ...(regenerateMessages && { regenerateMessages }),
      isTemporary,
      endpointOption: {},
@@ -5133,10 +5193,10 @@ index ad6cdc700ff73ed334cf907e199ac014866f2de2..dd3c61fec60b3d05707dc86b5134833f
      resumeStreamId: streamId,
      ...(generationCreatedAt != null && { resumeGenerationCreatedAt: generationCreatedAt }),
 diff --git a/packages/chat/src/core/resumable/run.ts b/packages/chat/src/core/resumable/run.ts
-index 416c81a59cdfdb432e87f5042e829d1bce396c49..addc7afec23a5487f9d9e0cf87533b603c598521 100644
+index fed49f908f849a7a2a09702f6030b898bfaad053..5f6b7b5d731fd37d6f526f744dda9975f3f481c7 100644
 --- a/packages/chat/src/core/resumable/run.ts
 +++ b/packages/chat/src/core/resumable/run.ts
-@@ -68,7 +68,7 @@ export class ResumableRun {
+@@ -70,7 +70,7 @@ export class ResumableRun {
     * are absolute and `editPrefixLength` must no longer be applied, by run steps or labels.
     */
    editPrefixCleared = false;
@@ -5145,7 +5205,7 @@ index 416c81a59cdfdb432e87f5042e829d1bce396c49..addc7afec23a5487f9d9e0cf87533b60
    /** Generation the cleared-prefix state above belongs to, so it is dropped when a new
     *  generation starts rather than when a subscribe happens to be live. */
    prefixStateGenerationId: string | null = null;
-@@ -117,13 +117,13 @@ export class ResumableRun {
+@@ -119,13 +119,13 @@ export class ResumableRun {
     * previous one must not carry over. Keyed on the submission's `clientRequestId`, which is new
     * per edit attempt and stable across reconnects.
     */
@@ -5162,11 +5222,11 @@ index 416c81a59cdfdb432e87f5042e829d1bce396c49..addc7afec23a5487f9d9e0cf87533b60
  
    /** Forgets a stream once its run has ended. */
 diff --git a/packages/chat/src/core/resumable/sync.ts b/packages/chat/src/core/resumable/sync.ts
-index 578ba515867b9f69ae536a089fef3a0395e3eb27..c69fcfbb0e8146490a01d3f7a0937291101c44b8 100644
+index 6d5d86d05b6122c26c2cbd09ae5f928ca0377049..98e5420930b5097e725bdd57479af78a7637f3fc 100644
 --- a/packages/chat/src/core/resumable/sync.ts
 +++ b/packages/chat/src/core/resumable/sync.ts
-@@ -57,6 +57,11 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
-   );
+@@ -48,6 +48,11 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
+   const resumeSubmission = buildResumeEventSubmission(sub.submission, sub.userMessage, resumeState);
    sub.replaceSubmission(resumeSubmission);
    sub.userMessage = resumeSubmission.userMessage;
 +  const hasServerRetainedContent = data.resumeState?.retainedContent != null;
@@ -5174,56 +5234,24 @@ index 578ba515867b9f69ae536a089fef3a0395e3eb27..c69fcfbb0e8146490a01d3f7a0937291
 +    run.editPrefixCleared = false;
 +    run.editPrefixFirstPartFolded = resumeSubmission.editPrefixFirstPartFolded;
 +  }
-   if (data.resumeState?.userMessage != null) {
+   if (resumeState?.userMessage != null) {
      run.identityConfirmed = true;
-   }
-@@ -99,7 +104,7 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
-   if (data.resumeState?.aggregatedContent && sub.userMessage?.messageId) {
-     const messages = host.messages.get() ?? [];
-     const userMsgId = sub.userMessage.messageId;
--    const resumedContent = resumeSubmission.initialResponse.content;
-+    const resumedContent = resumeSubmission.initialResponse.content ?? [];
-     const hasResumedContent = (resumedContent?.length ?? 0) > 0;
-     const responseId = resumeSubmission.initialResponse.messageId;
-     const messageIndexes = getResumeMessageIndexes(
-@@ -130,7 +135,10 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
-        *  and leave a bare cursor. Require an existing content array so it is never
-        *  swapped for `undefined`. */
-       const preserveLoadedContent =
--        !hasResumedContent && Array.isArray(oldContent) && oldContent.length > 0;
-+        !hasServerRetainedContent &&
-+        !hasResumedContent &&
-+        Array.isArray(oldContent) &&
-+        oldContent.length > 0;
-       /**
-        * Replacing the response with `aggregatedContent` drops the
-        * prefix an edited resubmission had retained: the snapshot is
-@@ -141,7 +149,7 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
-        * resolves. Preserving `oldContent` keeps the prefix, and with
-        * it the offset. Run steps and labels both read this.
-        */
--      if (!preserveLoadedContent) {
-+      if (!preserveLoadedContent && !hasServerRetainedContent) {
-         run.editPrefixCleared = true;
-       }
-       const responseMessage = {
-@@ -184,7 +192,9 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
-        *  later steps and labels must stop offsetting. Setting it
-        *  only in the matched branch left this path adding an offset
-        *  to indices that were already absolute. */
--      run.editPrefixCleared = true;
-+      if (!hasServerRetainedContent) {
-+        run.editPrefixCleared = true;
-+      }
-       const newMessage = {
-         ...resumeSubmission.initialResponse,
-         messageId: responseId,
+     const snapshotId = resumeState.conversationId ?? resumeState.userMessage.conversationId;
+@@ -140,7 +145,7 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
+      * with it the offset. Run steps and labels both read this. A row
+      * built fresh from the snapshot holds no retained prefix either.
+      */
+-    if (!preservedLoadedContent) {
++    if (!preservedLoadedContent && !hasServerRetainedContent) {
+       run.editPrefixCleared = true;
+     }
+     host.messages.set(placement.messages);
 diff --git a/packages/chat/src/core/steps/content.ts b/packages/chat/src/core/steps/content.ts
-index c720f3ca5336bb3c1a257525871fb0caca8761b9..b697a8506bf344b52a1458f72f7512bfda76b143 100644
+index ebfbc5c30c5604b0c2fb137f3756d0994ede7930..4e36a8ed9f61e11ef88fdcdb1784548593178016 100644
 --- a/packages/chat/src/core/steps/content.ts
 +++ b/packages/chat/src/core/steps/content.ts
 @@ -72,13 +72,18 @@ export function getEditPrefix(submission: EventSubmission): {
-   initialContent: TMessageContentParts[];
+   initialContent: StoredContentPart[];
    editPrefixOffset: number;
  } {
 -  if (submission?.editedContent == null || submission?.editPrefixCleared === true) {
@@ -5245,7 +5273,7 @@ index c720f3ca5336bb3c1a257525871fb0caca8761b9..b697a8506bf344b52a1458f72f7512bf
  
 @@ -93,10 +98,16 @@ export function calculateContentIndex(
    incomingContentType: string,
-   existingContent?: TMessageContentParts[],
+   existingContent?: StoredContentPart[],
    incomingPhase?: TextPhase,
 +  firstPartFolded?: boolean,
 +  editedType?: string,
@@ -5262,7 +5290,7 @@ index c720f3ca5336bb3c1a257525871fb0caca8761b9..b697a8506bf344b52a1458f72f7512bf
    ) {
      const targetIndex = serverIndex + editPrefixOffset - 1;
 diff --git a/packages/chat/src/core/steps/text.ts b/packages/chat/src/core/steps/text.ts
-index efad3f8022e628a258d94c67c316538afa37043f..ced238714f1fa4c20291efecaa805dc5e3400afa 100644
+index 22053b568db303c5b55fa2dc98c6140f7279450c..f65d137767554b2d1a9f089f96a944679cc7d41d 100644
 --- a/packages/chat/src/core/steps/text.ts
 +++ b/packages/chat/src/core/steps/text.ts
 @@ -19,8 +19,8 @@ export type DeltaResult = {
@@ -5275,7 +5303,7 @@ index efad3f8022e628a258d94c67c316538afa37043f..ced238714f1fa4c20291efecaa805dc5
 +  foldedEditPrefix?: boolean;
  };
  
- const toParts = (
+ export const toParts = (
 @@ -38,8 +38,10 @@ export function applyMessageDelta(
    runStep: Agents.RunStep,
    delta: Agents.MessageDeltaEvent,
@@ -5417,12 +5445,12 @@ index 0000000000000000000000000000000000000000..7d62a9aad8486e94ee04f4c5a5401b44
 +  });
 +});
 diff --git a/packages/data-provider/src/messages.ts b/packages/data-provider/src/messages.ts
-index 9deb80947c96bcb65ad4187fe4d31f3f93187737..17d45e32aa2214ab0567d64c51236f96b754cd88 100644
+index 504ecb38b8a75edc7c6cc9256a692a8305d3e1cd..d815d08e03a2805facad9d20fa610cf65dd0245a 100644
 --- a/packages/data-provider/src/messages.ts
 +++ b/packages/data-provider/src/messages.ts
 @@ -1,4 +1,5 @@
--import type { TMessageContentParts } from './types/content';
-+import type { TextData, TMessageContentParts } from './types/content';
+-import type { StoredContentPart, TMessageContentParts } from './types/content';
++import type { TextData, StoredContentPart, TMessageContentParts } from './types/content';
 +import type { Agents } from './types/agents';
  import type { TFile } from './types/files';
  import type { TMessage } from './types';
@@ -5547,10 +5575,10 @@ index 9deb80947c96bcb65ad4187fe4d31f3f93187737..17d45e32aa2214ab0567d64c51236f96
  
  /**
 diff --git a/packages/data-provider/src/types.ts b/packages/data-provider/src/types.ts
-index 03f55b18278e1cd76235018c26c8a1d25db79008..a9bcce32866648ef30953d5d62a0b2dcec180044 100644
+index 6f11d369f3172fc6ff1648682d6308f04d21baa2..dde7a0862dcc9986fe6b8b797d25ffb398c0c4f5 100644
 --- a/packages/data-provider/src/types.ts
 +++ b/packages/data-provider/src/types.ts
-@@ -231,7 +231,9 @@ export type TSubmission = {
+@@ -233,7 +233,9 @@ export type TSubmission = {
     * resumes for run steps and activity labels alike.
     */
    editPrefixLength?: number;
@@ -5562,10 +5590,10 @@ index 03f55b18278e1cd76235018c26c8a1d25db79008..a9bcce32866648ef30953d5d62a0b2dc
    /**
     * Set once a resume SYNC has replaced the response's retained prefix with
 diff --git a/packages/data-provider/src/types/agents.ts b/packages/data-provider/src/types/agents.ts
-index 8f276713900fbe61fb4dfa67cb5756eca8f8e88d..37ffe5be7cf450e7e7ba8529ea73e125907abd38 100644
+index a0c0578b4517170cd05b87397c16c1a1d4cf5a72..c94b09a3bde896bac045c50ef0b4825026d9df9f 100644
 --- a/packages/data-provider/src/types/agents.ts
 +++ b/packages/data-provider/src/types/agents.ts
-@@ -81,6 +81,11 @@ export namespace Agents {
+@@ -96,6 +96,11 @@ export namespace Agents {
  
    export type MessageContent = string | MessageContentComplex[];
  
@@ -5577,7 +5605,7 @@ index 8f276713900fbe61fb4dfa67cb5756eca8f8e88d..37ffe5be7cf450e7e7ba8529ea73e125
    /**
     * A call to a tool.
     */
-@@ -363,6 +368,8 @@ export namespace Agents {
+@@ -392,6 +397,8 @@ export namespace Agents {
      runSteps: RunStep[];
      /** Aggregated content parts - can be MessageContentComplex[] or ContentPart[] */
      aggregatedContent?: MessageContentComplex[];

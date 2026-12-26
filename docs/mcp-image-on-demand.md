@@ -21,7 +21,7 @@
 
 **设计阶段离线探针。** 解出生产归档，由进程内 `fetch` 接管合成的 Responses 地址。脚本驱动 `Run.processStream`、事件工具和直接图工具。宿主替身返回一张 9 × 4 PNG（95 字节）及纯文本。直接图工具从 `runtime.state.messages` 取得原块并作为测试 artifact 返回。十组历史输入触发了 provider 视图裁剪，四次请求依次携带 `0 → 1 → 0 → 1` 张图。规范状态仍含原图。两次出站图与输入逐字节相等，调用和结果全程配对，均无 `previous_response_id`。该探针验证了裁剪后的取图路径。
 
-**本地候选。** LibreChat 在 `mcp-images` 组实现宿主准入及 MCP 来源检查。Agents `4.2.11-ricky.4` 修正读回回执，完成事件记录 `image_selected`，出站请求按实际投影记录 `image_included` 或 `image_omitted`。`4.2.11-ricky.3` 引入的提问共存由同一宿主合同覆盖。作用域从新鲜 `processStream` 起算，在本次执行结束、实际暂停或规范消息出现后续用户消息时关闭旧引用。 [宿主合同][mcp-current] · [SDK 本地候选来源][sdk-current]
+**本地候选。** LibreChat 在 `mcp-images` 组实现宿主准入及 MCP 来源检查。Agents `4.2.41-ricky.1` 保留 `4.2.11-ricky.4` 的读回回执修正，完成事件记录 `image_selected`，出站请求按实际投影记录 `image_included` 或 `image_omitted`。`4.2.11-ricky.3` 引入的提问共存由同一宿主合同覆盖。作用域从新鲜 `processStream` 起算，在本次执行结束、实际暂停或规范消息出现后续用户消息时关闭旧引用。 [宿主合同][mcp-current] · [SDK 本地候选来源][sdk-current]
 
 ## 基线怎样传图
 
@@ -110,7 +110,7 @@ flowchart LR
 | 限制 | 设计使用方式 |
 | --- | --- |
 | 入站大小 | 应用 `parsers.ts:20,64–104` 的默认 `MCP_IMAGE_DATA_MAX_BYTES` 为 10 MiB，按 Base64 长度和填充估算编码字节。用户提供的 Android Portal 默认 70,000、最大 280,000 编码字节，按规范 Base64 分别是 93,336、373,336 个字符，另加 Data URL 前缀和序列化开销。视觉 token 仍待实测。 |
-| SDK 工具结果和投影字符 | 当前 `Graph` 优先取 `agentContext.maxToolResultChars`，默认 `calculateMaxToolResultChars` 取上下文的 30% × 4 与 400,000 的较小值。累加器会检查整块空间。例如 128,000 上下文 token 对应 153,600 字符的默认投影预算，单张 280,000 编码字节就可能装不下。`toolContent` 的 1,000,000 字符工作限和 5,000,000 全量工具输出硬限有各自用途，现用图批受前述预算。 [Graph 预算入口][s-budget-entry] · [字符上限][s-limits] · [工作限][s-work-limit] |
+| SDK 工具结果和投影字符 | 当前 `Graph` 优先取 `agentContext.maxToolResultChars`，默认 `calculateMaxToolResultChars` 取上下文的 30% × 4 与 400,000 的较小值。累加器会检查整块空间。例如 128,000 上下文 token 对应 153,600 字符的默认投影预算，单张 280,000 编码字节就可能装不下。`toolContent` 的 1,000,000 字符工作限和 5,000,000 全量工具输出硬限有各自用途，4.2.41 的普通工具图片独立于文本字符预算。读回投影先扣除普通图片，再按剩余额度和上下文决定是否接纳。 [Graph 预算入口][s-budget-entry] · [字符上限][s-limits] · [工作限][s-work-limit] |
 | 模型上下文 | 复用现有 provider 测量，包含视觉估算、消息、工具 schema 和格式化后的剩余上下文。`estimateImageBlockTokens` 的结果是估计，NewAPI/模型实际使用和计费仍待实测。 [图像估算][s-image-tokens] · [最终复测][s-final-fit] |
 
 在 provider 请求中先为系统/用户内容和完整工具配对保留基线容量。最新批的正常图片先使用图预算。引用说明整体超出上下文余量时，保留原投影并省略该说明。显式读回按模型调用顺序使用同一投影余量和最终上下文。每个 provider 请求最多附 **4 张读回图**。候选图按整块接纳，放不下时保留该调用配对和 `image_omitted`，继续考虑后面的候选。配置了 fallback 的执行起始即停用工具。实际 provider 拒收时沿用原错误处理。四张整图可由模型在同一用户轮按 ref 分步读回，前一读取批的图不会跟随下一批。 [批聚合和配对][s-project] · [回退模型的独立投影][s-fallback]

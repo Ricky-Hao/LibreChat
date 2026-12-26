@@ -2,7 +2,7 @@
 
 本文保存首次提取的历史证据，使用旧基线 `f4154b649efa37e1345ccc517a4d8d1ed2178c82`，完整 fork 源为 `38c026db83d0ca12a067083b5c1551c1bca2754b`，补充文档源为 `2e79586e547131de06494bed2f3274f4745ca435`。原应用净差异涉及 366 个路径，文本统计为 72021 insertions、3197 deletions；统计只描述提取输入。
 
-当前执行基线已更新为 `e6567c7a681ce67869dce31486a21d3a25d6931b`。当前清单为 24 份活动载荷及 vendor-chunks、index-retry 两个上游替代条目，见 [README](../README.md) 和[状态映射](status.md)。下面的原始文件数、blob、tree 和 NOT RUN 记录均属于旧基线提取，不用作新基线的运行验收。
+当前执行基线已更新为 `94707095c46a8b656f3a0e37ea8829fc5dbababe`。当前清单为 25 份活动载荷及 vendor-chunks、sidebar-focus、index-retry 三个上游替代条目，见 [README](../README.md) 和[状态映射](status.md)。下面的原始文件数、blob、tree 和 NOT RUN 记录均属于旧基线提取，不用作新基线的运行验收。
 
 首次提取按最终源码 hunks 归责，构造有序中间 tree，再生成标准 Git U3/binary diff。共享文件保留各组 hunks，不用整文件覆盖上游；完整选择恢复源文件原始字节。历史提交用于追溯，不作为可直接重放的队列。首次清单包含 25 份真实载荷，另有已同源的无载荷 index-retry 条目；当前顺序、路径、状态及依赖以 [manifest.json](../manifest.json) 为准。
 

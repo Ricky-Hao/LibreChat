@@ -1,6 +1,6 @@
 # Summary、reasoning 与可用 checkpoint
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留多块及空 reasoning 处理、失败/空白/legacy stub 拒绝和保留不确定性的摘要指引。coverage.retainedFromMessageId 贯穿消息与 actor 存储、冷 parent-chain 读取和可信 warm checkpoint overlay；缺锚点与旧摘要保留原 fallback。
 
@@ -19,6 +19,8 @@
 - [abf01b00b567e9be85fd07aa83fa031c5b44c4f3](https://github.com/Ricky-Hao/LibreChat/commit/abf01b00b567e9be85fd07aa83fa031c5b44c4f3)
 
 上游已有取消、重试及持久化保护；这些不替代本组 coverage 和摘要可用性合同。SDK 与本组消费方必须一起评估。
+
+v0.9.0-rc1 同步。共用上游 `compactionHistory.ts` 的完成边界检查。保留失败与空白、旧占位摘要过滤，以及 coverage 锚点的冷热读取合同。
 
 ## 维护与验证
 

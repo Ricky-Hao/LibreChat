@@ -1,6 +1,6 @@
 # 侧栏延迟 focus
 
-状态 `upstream`。应用基线 `d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态 `upstream`。应用基线 `94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 侧栏延迟打开期间保留用户主动选择的 focus，避免 fallback 抢走焦点。
 

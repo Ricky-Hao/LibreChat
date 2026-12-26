@@ -1,6 +1,6 @@
 # 前台恢复与 terminal recovery budget
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留 frozen-OPEN 恢复、attachment/epoch fence、缺失与读取失败的区分、online rearm，以及默认/自定义/零预算和已有 stream 上的晚到策略。
 
@@ -22,6 +22,8 @@
 上游 reconnect 只覆盖部分合同；旧 PR 固定 MAX_RETRIES 不能替代配置与晚到策略。恢复及预算共用 resumable 状态机，合为一组。
 
 v0.8.9 保留上游 steering 终态对账。fork 继续处理暂时不可读的历史、断线后晚到的终态和用户配置的恢复预算。
+
+v0.9.0-rc1 同步。新版 `core/resumable/history.ts` 共用终态重连预算，每次重连重新确认状态和 epoch。历史 404 可结束，401、403 与网络异常保留现场等待恢复。保留上游双因素认证引导。
 
 ## 维护与验证
 

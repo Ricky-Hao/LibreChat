@@ -1,9 +1,9 @@
 diff --git a/.devcontainer/Dockerfile b/.devcontainer/Dockerfile
-index df967b099c6e4ee7f0a441cd4e889553408777ad..ac24e666a877adb617bdbab439d335be85f79ca8 100644
+index 75e5c521d586b890b9d1d59c19a6b0d8481b7614..9366a793b64d4960745bfb5d51492bfb77394874 100644
 --- a/.devcontainer/Dockerfile
 +++ b/.devcontainer/Dockerfile
 @@ -1,5 +1,21 @@
- FROM docker.io/library/node:24.22.3-bookworm
+ FROM docker.io/library/node:24.24.0-bookworm
  
 -RUN useradd -m -s /bin/bash vscode
 -RUN mkdir -p /workspaces && chown -R vscode:vscode /workspaces
@@ -28,7 +28,7 @@ index df967b099c6e4ee7f0a441cd4e889553408777ad..ac24e666a877adb617bdbab439d335be
  WORKDIR /workspaces
 diff --git a/.devcontainer/README.md b/.devcontainer/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..3db361e40af6f6e4173db793dd0048ffadfd883d
+index 0000000000000000000000000000000000000000..ce3724a0e03e049e1f9b6abfaf5ebae0267f7285
 --- /dev/null
 +++ b/.devcontainer/README.md
 @@ -0,0 +1,89 @@
@@ -41,7 +41,7 @@ index 0000000000000000000000000000000000000000..3db361e40af6f6e4173db793dd0048ff
 +container host's clone/mount location remains authoritative (including
 +`/workspaces/LibreChat`). The image contains:
 +
-+- Node **24.22.1** (checked against `.nvmrc`) and the npm version from
++- Node **24.24.0** (checked against `.nvmrc`) and the npm version from
 +  `package.json#packageManager` (**11.13.0** currently).
 +- Git, OpenSSH client, CA certificates and curl; Python, make, C++ and pkg-config for
 +  native npm modules when a prebuilt binary is unavailable.
@@ -446,31 +446,3 @@ index 4320d5741d357a9aadad5db055af4e77c039fc91..3d7d07008a4df2c0a47326d6aa42f728
 +.envbuilder.tmp/*
 +!.envbuilder.tmp/envbuilder
 +!.envbuilder.tmp/image
-diff --git a/.github/workflows/frontend-review.yml b/.github/workflows/frontend-review.yml
-index 83ccd455de1a27eacc48b6cb05ee7efe87825903..4e58bc6dbf062af0d8297e45cd4e05316ea4a267 100644
---- a/.github/workflows/frontend-review.yml
-+++ b/.github/workflows/frontend-review.yml
-@@ -66,6 +66,7 @@ env:
- jobs:
-   client-build-regression:
-     name: Client build recovery regression
-+    needs: build
-     runs-on: ubuntu-latest
-     timeout-minutes: 5
-     steps:
-@@ -112,6 +113,15 @@ jobs:
-             packages/channel-gateway/node_modules
-             api/node_modules
-           key: ${{ steps.cache-node-modules.outputs.cache-primary-key }}
-+      # Loading the real Vite config imports both packages through their built entries.
-+      - uses: actions/download-artifact@v7
-+        with:
-+          name: build-data-provider
-+          path: packages/data-provider/dist
-+      - uses: actions/download-artifact@v7
-+        with:
-+          name: build-client-package
-+          path: packages/client/dist
-       - run: google-chrome --version
-       - run: npm run test:client-build
-         env:

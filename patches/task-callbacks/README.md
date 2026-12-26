@@ -1,6 +1,6 @@
 # 外部任务回调与 PTC bridge
 
-状态：`feature`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`feature`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 注册工具、owner/tenant/anchor 绑定、终态持久接收、幂等、过期、child-context 拒绝、清理及原会话续接组成同一能力。PTC bridge 同时保留 opt-in/tool 绑定、SDK inner-call identity、可信 host context 和 trace 脱敏。marker 不授予权限。
 
@@ -21,6 +21,8 @@
 direct 与 PTC 共享注册、持久化和可信上下文，合为一组。基线 retry helper 已同源，本组只保留 callback index 调用方。应用指南为 docs/task-callbacks.md 与 agents/triggers/README.md。
 
 v0.8.9 同时保留 scheduler 就绪、queued turns 和 Responses 入口。直接及 PTC callback 继续由 host 管理授权、原会话绑定和终态持久化。
+
+v0.9.0-rc1 同步。展示和复制时的回调标识过滤随上游迁到 `packages/chat` 的 Markdown 和 clipboard。继续校验租户、所有者和会话分支。清理接入新版排队消息删除路径。
 
 ## 维护与验证
 

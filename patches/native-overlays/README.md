@@ -1,6 +1,6 @@
 # 原生移动端 overlay 关闭
 
-状态：`feature`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`feature`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留 CloseWatcher/Navigation API 层栈、受控/非受控 dialog、Forward history 与匹配 FINAL route sync。正常跨文档、前进及不可取消导航保持浏览器行为。
 
@@ -22,6 +22,8 @@
 本基线的图片弹层与 subagent 面板已迁至 `packages/chat/src/components/parts/DialogImage.tsx` 和 `packages/chat/src/components/subagents/panel.tsx`；原生关闭增量随实际组件迁移。
 
 v0.8.9 用根 `Overlays` 路由承接原生关闭栈，上游懒加载的搜索、分享及 Responses review 路由保持可访问。
+
+v0.9.0-rc1 同步。上游 `bebff498413f73f24e058543044f1eaa3c02cb6d` 已让 `ImagePreview` 和 `DialogImage` 使用共享 Dialog，删除这两个接线 hunk。共享 Dialog、子代理面板和路由关闭栈仍由本组维护。
 
 ## 维护与验证
 

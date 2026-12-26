@@ -1,10 +1,10 @@
 diff --git a/api/app/clients/BaseClient.js b/api/app/clients/BaseClient.js
-index d21864e5933c1b3faf3b349cbb5b646486923d28..988ad187a11385571b6f358cb45c9929c583d544 100644
+index 989a56ee82ecad8e9eb7de1a5e008928315dd1d7..3b9c75ba29d6277ee2e5ebc5bc620e89fe4c05b5 100644
 --- a/api/app/clients/BaseClient.js
 +++ b/api/app/clients/BaseClient.js
-@@ -24,9 +24,8 @@ const {
-   isModelBoundAttachmentFile,
+@@ -26,9 +26,8 @@ const {
    isToolOwnedAttachment,
+   partitionRequestAttachments,
    withBalanceReservations,
 -  findCheckpointSummaryPart,
 -  getSummaryPartText,
@@ -14,8 +14,8 @@ index d21864e5933c1b3faf3b349cbb5b646486923d28..988ad187a11385571b6f358cb45c9929
    runAfterSeed,
    saveTurnConversation,
    seedTurnConversation,
-@@ -1304,27 +1303,7 @@ class BaseClient {
-       mapMethod,
+@@ -1285,27 +1284,7 @@ class BaseClient {
+       reusedUserMessage,
      });
      if (this.shouldSummarize) {
 -      for (let i = _messages.length - 1; i >= 0; i--) {
@@ -43,7 +43,7 @@ index d21864e5933c1b3faf3b349cbb5b646486923d28..988ad187a11385571b6f358cb45c9929
  
        _messages = this.constructor.getMessagesForConversation({
          messages,
-@@ -1474,12 +1453,8 @@ class BaseClient {
+@@ -1468,12 +1447,8 @@ class BaseClient {
     *
     * This function constructs a conversation thread by traversing messages from a given parentMessageId up to the root message.
     * It handles cyclic references by ensuring that a message is not processed more than once.
@@ -58,63 +58,21 @@ index d21864e5933c1b3faf3b349cbb5b646486923d28..988ad187a11385571b6f358cb45c9929
     *
     * Each message object should have an 'id' or 'messageId' property and may have a 'parentMessageId' property.
     * The 'parentMessageId' is the ID of the message that the current message is a reply to.
-@@ -1491,7 +1466,7 @@ class BaseClient {
-    * @param {string} options.parentMessageId - The ID of the parent message to start the traversal from.
+@@ -1486,14 +1461,12 @@ class BaseClient {
     * @param {Function} [options.mapMethod] - An optional function to map over the ordered messages. Applied conditionally based on mapCondition.
     * @param {(message: TMessage) => boolean} [options.mapCondition] - An optional function to determine whether mapMethod should be applied to a given message. If not provided and mapMethod is set, mapMethod applies to all messages.
+    * @param {(message: TMessage) => boolean} [options.omit] - Skip a row without cutting its ancestry.
 -   * @param {boolean} [options.summary=false] - If set to true, the traversal modifies messages with 'summary' and 'summaryTokenCount' properties and stops at the message with a 'summary' property.
 +   * @param {boolean} [options.summary=false] - Restore the latest usable checkpoint and its retained history.
     * @returns {TMessage[]} An array containing the messages in the order they should be displayed, starting with the most recent message with a 'summary' property if the 'summary' option is true, and ending with the message identified by 'parentMessageId'.
     */
-   static getMessagesForConversation({
-@@ -1501,49 +1476,7 @@ class BaseClient {
-     mapCondition = null,
-     summary = false,
-   }) {
--    if (!messages || messages.length === 0) {
--      return [];
--    }
--
--    const orderedMessages = [];
--    let currentMessageId = parentMessageId;
--    const visitedMessageIds = new Set();
--    const messagesById = new Map();
--    for (const msg of messages) {
--      const messageId = msg.messageId ?? msg.id;
--      if (!messagesById.has(messageId)) {
--        messagesById.set(messageId, msg);
--      }
--    }
--
--    while (currentMessageId) {
--      if (visitedMessageIds.has(currentMessageId)) {
--        break;
--      }
--      const message = messagesById.get(currentMessageId);
--
--      visitedMessageIds.add(currentMessageId);
--
--      if (!message) {
--        break;
--      }
--
--      const checkpoint = summary ? resolveCheckpointMessage(message) : null;
--      const resolved = checkpoint ?? message;
--      const shouldMap = mapMethod != null && (mapCondition != null ? mapCondition(resolved) : true);
--      const processedMessage = shouldMap ? mapMethod(resolved) : resolved;
--      orderedMessages.push(processedMessage);
--
--      if (checkpoint) {
--        break;
--      }
--
--      currentMessageId =
--        message.parentMessageId === Constants.NO_PARENT ? null : message.parentMessageId;
--    }
--
--    orderedMessages.reverse();
--    return orderedMessages;
-+    return getConversationHistory({ messages, parentMessageId, mapMethod, mapCondition, summary });
+   static getMessagesForConversation(options) {
+-    return orderHistory({
+-      ...options,
+-      checkpointFor: options.summary ? resolveCheckpointMessage : undefined,
+-    });
++    if (options.summary) return getConversationHistory(options);
++    return orderHistory(options);
    }
  
    /**
@@ -730,22 +688,22 @@ index 27150b7fcb02067e9ca8a7a292f664853a9f6ada..63a26f048831f2062cf70b6767281e6b
      /** The save guard keeps it: a primary usage follows the latest snapshot. */
      const afterLatest = usageEmitSink.slice(contextUsageSink.latestUsageIndex ?? 0);
 diff --git a/api/server/controllers/agents/client.js b/api/server/controllers/agents/client.js
-index bc0ec5ab682b99a34af49cc4fc5a3577e6a7a007..267a335082b87b199509b3a0028af195f4d9348e 100644
+index 3a670145ad737081c5da77c656a2801b7d0bfd08..1006d87670d0978c1fab87d49a63d2597c2fe15f 100644
 --- a/api/server/controllers/agents/client.js
 +++ b/api/server/controllers/agents/client.js
-@@ -2235,6 +2235,7 @@ class AgentClient extends BaseClient {
+@@ -2009,6 +2009,7 @@ class AgentClient extends BaseClient {
        ...context,
        checkpointMessageOverlay: {
          source: 'skill',
 +        retainedFromMessageId: summary?.coverage?.retainedFromMessageId,
-         messages: buildAgentEventActorSkillMessages(skillBodies),
+         messages: buildAgentEventActorSkillMessages(skillBodies, this.getEventActorAgents()),
        },
      };
 diff --git a/packages/api/src/agents/checkpointer.integration.spec.ts b/packages/api/src/agents/checkpointer.integration.spec.ts
-index c19fcc433efa7b341a528a59a6e5fc1816d419ef..ee175d67770c2b2aa7a70c048737d20bee0c28f1 100644
+index 58532f2755d44ca5895b96feb38233cfabe109ad..256b84fa2c7242941d545102e3405be58dd2596e 100644
 --- a/packages/api/src/agents/checkpointer.integration.spec.ts
 +++ b/packages/api/src/agents/checkpointer.integration.spec.ts
-@@ -283,6 +283,82 @@ describe('checkpointer (mongodb-memory-server integration)', () => {
+@@ -282,6 +282,82 @@ describe('checkpointer (mongodb-memory-server integration)', () => {
      ).toEqual(['ordinary history', 'current skill body']);
    });
  
@@ -829,10 +787,10 @@ index c19fcc433efa7b341a528a59a6e5fc1816d419ef..ee175d67770c2b2aa7a70c048737d20b
      const { StateGraph, START, END, Annotation } = await import('@langchain/langgraph');
      const saver = await getAgentCheckpointer(MONGO_CFG);
 diff --git a/packages/api/src/agents/checkpointer.ts b/packages/api/src/agents/checkpointer.ts
-index bb8c377b243350fb69abc412ea86fd960e407677..afd9504b4f6e7d35ce48b7114bbc2046a51ba160 100644
+index a4f45545f439b8c839f8e2752a6cb74758315802..dea2822d5e615fe81bbb6a7d2f66795d2f1ed650 100644
 --- a/packages/api/src/agents/checkpointer.ts
 +++ b/packages/api/src/agents/checkpointer.ts
-@@ -700,18 +700,39 @@ export interface AgentEventCheckpointReference {
+@@ -712,18 +712,39 @@ export type AgentEventCheckpointReference = CheckpointReference;
  export interface AgentEventCheckpointMessageOverlay {
    source: string;
    messages: readonly BaseMessage[];
@@ -875,7 +833,7 @@ index bb8c377b243350fb69abc412ea86fd960e407677..afd9504b4f6e7d35ce48b7114bbc2046
      if (message == null || typeof message !== 'object') {
        return true;
      }
-@@ -780,10 +801,14 @@ export async function forkAgentEventCheckpoint(
+@@ -792,10 +813,14 @@ export async function forkAgentEventCheckpoint(
    if (!tuple || tuple.metadata == null || (tuple.pendingWrites?.length ?? 0) > 0) {
      return null;
    }
@@ -892,7 +850,7 @@ index bb8c377b243350fb69abc412ea86fd960e407677..afd9504b4f6e7d35ce48b7114bbc2046
    );
    const checkpointId = persisted.configurable?.checkpoint_id;
 diff --git a/packages/api/src/agents/compaction.spec.ts b/packages/api/src/agents/compaction.spec.ts
-index 9a75153f4feceacd283205faffaa154351725ce2..ea1601e9b2563fb2ecf427a741441076e5d110ae 100644
+index f5b571a8b94e6dc05a87ec601d74bf64cabf2aae..f7b8e71308dd178061a3bccff9b852864892cad0 100644
 --- a/packages/api/src/agents/compaction.spec.ts
 +++ b/packages/api/src/agents/compaction.spec.ts
 @@ -15,6 +15,7 @@ import {
@@ -903,10 +861,24 @@ index 9a75153f4feceacd283205faffaa154351725ce2..ea1601e9b2563fb2ecf427a741441076
    markAbortedCompactionContent,
    markCompactionOutcome,
    persistFinalizedCompactionTurn,
-@@ -263,6 +264,22 @@ describe('resolveFailedTurnContent', () => {
+@@ -29,6 +30,7 @@ import {
+   resolveAbortedTurnAnchorDecision,
+   settleExistingRowsBeforeErrorTurn,
+   resolveFailedTurnContent,
++  findPreviousSummary,
+   resolveCheckpointMessage,
+   resolveFinalizedCompactionTurn,
+   restoreCompactionSemanticIndexSnapshot,
+@@ -263,6 +265,28 @@ describe('resolveFailedTurnContent', () => {
  });
  
  describe('resolveCheckpointMessage', () => {
++  it('reads past blank legacy checkpoints on both early load and replay', () => {
++    const previous = { summary: 'usable' };
++    const empty = { summary: ' \n ' };
++    expect(findPreviousSummary([previous, empty])).toEqual(previous);
++    expect(resolveCheckpointMessage(empty)).toBeNull();
++  });
 +  it('rejects exact legacy stubs without rejecting summaries quoting them', () => {
 +    const stub = '[Metadata summary: 2 messages (1 human, 1 ai)]\n[Tools used: lookup]';
 +    expect(resolveCheckpointMessage({ summary: stub })).toBeNull();
@@ -926,7 +898,7 @@ index 9a75153f4feceacd283205faffaa154351725ce2..ea1601e9b2563fb2ecf427a741441076
    const summaryPart = {
      type: ContentTypes.SUMMARY,
      content: [{ type: ContentTypes.TEXT, text: 'Earlier context' }],
-@@ -332,6 +349,137 @@ describe('resolveCheckpointMessage', () => {
+@@ -346,6 +370,137 @@ describe('resolveCheckpointMessage', () => {
    });
  });
  
@@ -1064,7 +1036,7 @@ index 9a75153f4feceacd283205faffaa154351725ce2..ea1601e9b2563fb2ecf427a741441076
  describe('markAbortedCompactionContent', () => {
    const partialSummary = (text: string): TMessageContentParts => ({
      type: ContentTypes.SUMMARY,
-@@ -957,6 +1105,14 @@ describe('getLatestEventActorSummary', () => {
+@@ -971,6 +1126,14 @@ describe('getLatestEventActorSummary', () => {
      });
    });
  
@@ -1080,33 +1052,17 @@ index 9a75153f4feceacd283205faffaa154351725ce2..ea1601e9b2563fb2ecf427a741441076
     *  holds a truncated prefix; the continuation must keep the real checkpoint. */
    it.each([
 diff --git a/packages/api/src/agents/compaction.ts b/packages/api/src/agents/compaction.ts
-index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae58d6db05 100644
+index c64c698458ac4c62e7fab3e59d2d9a28f10e386d..ba27dabc3c7eb5992c24bec9023a8679f9fcf996 100644
 --- a/packages/api/src/agents/compaction.ts
 +++ b/packages/api/src/agents/compaction.ts
-@@ -1,4 +1,5 @@
--import { ContentTypes, ErrorTypes } from 'librechat-data-provider';
+@@ -1,4 +1,6 @@
 +import { isMetadataSummaryStub } from '@librechat/agents';
-+import { Constants, ContentTypes, ErrorTypes } from 'librechat-data-provider';
  import {
-   COMPACTION_SEMANTIC_INDEX_PROJECTION_VERSION,
-   MAX_COMPACTION_SEMANTIC_INDEX_ENTRIES,
-@@ -75,10 +76,14 @@ export function isUsableSummaryPart(part: unknown): part is SummaryContentPart {
-   if (summary.failed === true || summary.summarizing === true) {
-     return false;
-   }
-+  if ('outcome' in summary && summary.outcome === 'failed') {
-+    return false;
-+  }
-   if (Array.isArray(summary.content) && summary.boundary == null) {
-     return false;
-   }
--  return getSummaryPartText(summary).length > 0;
-+  const text = getSummaryPartText(summary);
-+  return text.length > 0 && !isMetadataSummaryStub(text);
- }
- 
- /**
-@@ -107,6 +112,21 @@ export interface CheckpointCandidate {
++  Constants,
+   ContentTypes,
+   ErrorTypes,
+   findCheckpointSummaryPart,
+@@ -48,6 +50,21 @@ export interface CheckpointCandidate {
    tokenCount?: number | null;
  }
  
@@ -1120,7 +1076,7 @@ index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae
 +    if (part != null) {
 +      return { ...message, summary: getSummaryPartText(part), summaryTokenCount: part.tokenCount };
 +    }
-+    if (message.summary && !isMetadataSummaryStub(message.summary)) return message;
++    if (message.summary?.trim() && !isMetadataSummaryStub(message.summary)) return message;
 +  }
 +  return undefined;
 +}
@@ -1128,16 +1084,16 @@ index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae
  /**
   * The row a history read stops at, as it enters the prompt, or null when the
   * row is no checkpoint and the read continues past it. A content-block summary
-@@ -127,7 +147,7 @@ export function resolveCheckpointMessage<T extends CheckpointCandidate>(
+@@ -70,7 +87,7 @@ export function resolveCheckpointMessage<T extends CheckpointCandidate>(
        ? message
        : { ...message, content: message.content.slice(summaryIndex), tokenCount: undefined };
    }
 -  if (!message.summary) {
-+  if (!message.summary || isMetadataSummaryStub(message.summary)) {
++  if (!message.summary?.trim() || isMetadataSummaryStub(message.summary)) {
      return null;
    }
    return {
-@@ -138,6 +158,82 @@ export function resolveCheckpointMessage<T extends CheckpointCandidate>(
+@@ -81,6 +98,91 @@ export function resolveCheckpointMessage<T extends CheckpointCandidate>(
    };
  }
  
@@ -1160,12 +1116,16 @@ index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae
 +  mapMethod = null,
 +  mapCondition = null,
 +  summary = false,
++  omit,
++  prepareRow,
 +}: {
 +  messages?: readonly T[] | null;
 +  parentMessageId?: string | null;
 +  mapMethod?: ((message: T) => R) | null;
 +  mapCondition?: ((message: T) => boolean) | null;
 +  summary?: boolean;
++  omit?: (row: T) => boolean;
++  prepareRow?: ((row: T) => T) | null;
 +}): Array<T | R> {
 +  const messagesById = new Map<string | undefined, T>();
 +  for (const message of messages ?? []) {
@@ -1182,11 +1142,16 @@ index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae
 +  let retainedFrom: string | undefined;
 +  let retained = false;
 +  while (currentId && !visited.has(currentId)) {
-+    const message = messagesById.get(currentId);
-+    if (message == null) {
++    const row = messagesById.get(currentId);
++    if (row == null) {
 +      break;
 +    }
 +    visited.add(currentId);
++    if (omit?.(row)) {
++      currentId = row.parentMessageId === Constants.NO_PARENT ? null : row.parentMessageId;
++      continue;
++    }
++    const message = prepareRow?.(row) ?? row;
 +    branch.push(message);
 +    if (summary && checkpoint == null) {
 +      const resolved = resolveCheckpointMessage(message);
@@ -1202,7 +1167,7 @@ index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae
 +        break;
 +      }
 +    }
-+    currentId = message.parentMessageId === Constants.NO_PARENT ? null : message.parentMessageId;
++    currentId = row.parentMessageId === Constants.NO_PARENT ? null : row.parentMessageId;
 +  }
 +
 +  if (checkpoint != null && !retained) {
@@ -1220,7 +1185,7 @@ index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae
  /**
   * The summary a warm event-actor continuation carries forward: the last usable
   * one in the run's content parts, stamped as actor state. A failed or
-@@ -159,6 +255,7 @@ export function getLatestEventActorSummary(
+@@ -102,6 +204,7 @@ export function getLatestEventActorSummary(
      const tokenCount = part.tokenCount;
      return createAgentEventActorSummary({
        text: getSummaryPartText(part),
@@ -1229,10 +1194,10 @@ index c4afa57a8a3c997f1706bebc58d4bba1b5c60df7..33ee510a224c66985c173737503e75ae
          typeof tokenCount === 'number' && Number.isFinite(tokenCount) && tokenCount >= 0
            ? tokenCount
 diff --git a/packages/api/src/agents/compatibility.spec.ts b/packages/api/src/agents/compatibility.spec.ts
-index d961765aa6bcdb5d877072a9a95865d709ee9d72..694bbf6f099399c6a9d26adea6e1669226ca5b8f 100644
+index 4ef5cd2966a369236f47f7a37c4e677a15f6293e..f8b872b62111954780abae1e0e36a2025b0f3b0d 100644
 --- a/packages/api/src/agents/compatibility.spec.ts
 +++ b/packages/api/src/agents/compatibility.spec.ts
-@@ -263,6 +263,24 @@ describe('event actor summary state', () => {
+@@ -283,6 +283,24 @@ describe('event actor summary state', () => {
      expect(normalizeAgentEventActorSummary(stored)).toEqual(stored);
    });
  
@@ -1258,10 +1223,10 @@ index d961765aa6bcdb5d877072a9a95865d709ee9d72..694bbf6f099399c6a9d26adea6e16692
      expect(normalizeAgentEventActorSummary(undefined)).toBeUndefined();
    });
 diff --git a/packages/api/src/agents/compatibility.ts b/packages/api/src/agents/compatibility.ts
-index fd4f2f29507d37587661080e8e159b04e94d1fc5..2c3893772bb7dc7dbbb97e6c9f6c5d1e41ecac16 100644
+index 24a06aa4177ba3e1807da3c4d770ab368d1ed8d2..4c8267db2cca06d8345036e4e22d9a712c73c10b 100644
 --- a/packages/api/src/agents/compatibility.ts
 +++ b/packages/api/src/agents/compatibility.ts
-@@ -122,15 +122,19 @@ export function normalizeAgentEventActorDiscoveredTools(
+@@ -127,15 +127,19 @@ export function normalizeAgentEventActorDiscoveredTools(
   * from being refused by the next event and forcing a cold reload.
   */
  export function createAgentEventActorSummary(
@@ -1282,7 +1247,7 @@ index fd4f2f29507d37587661080e8e159b04e94d1fc5..2c3893772bb7dc7dbbb97e6c9f6c5d1e
    };
  }
  
-@@ -158,6 +162,13 @@ export function normalizeAgentEventActorSummary(
+@@ -163,6 +167,13 @@ export function normalizeAgentEventActorSummary(
    ) {
      throw new RangeError('Event actor summary state is invalid');
    }
@@ -1296,11 +1261,32 @@ index fd4f2f29507d37587661080e8e159b04e94d1fc5..2c3893772bb7dc7dbbb97e6c9f6c5d1e
    return createAgentEventActorSummary(summary);
  }
  
+diff --git a/packages/data-provider/src/compactionHistory.ts b/packages/data-provider/src/compactionHistory.ts
+index 11ee021cabaabd8c328f33ee96e9a68fbbe9c4b8..2a9daf209f63ad72fc7d721f331f90a2b85ddad5 100644
+--- a/packages/data-provider/src/compactionHistory.ts
++++ b/packages/data-provider/src/compactionHistory.ts
+@@ -56,7 +56,15 @@ export function isUsableSummaryPart(part: unknown): part is SummaryContentPart {
+   if (Array.isArray(summary.content) && summary.boundary == null) {
+     return false;
+   }
+-  return getSummaryPartText(summary).length > 0;
++  if ('outcome' in summary && summary.outcome === 'failed') return false;
++  const text = getSummaryPartText(summary);
++  // Keep this legacy diagnostic check aligned with the SDK without importing it in the browser.
++  return (
++    text.length > 0 &&
++    !/^\[Metadata summary: \d+ messages \((?:\d+ [a-z]+(?:, \d+ [a-z]+)*)?\)\](?:\n\[Tools used: [^\r\n]+\])?(?:\n\n## Tool Failures\n- [^\r\n]+(?:\n- [^\r\n]+)*)?$/.test(
++      text,
++    )
++  );
+ }
+ 
+ /**
 diff --git a/packages/data-provider/src/types/content.ts b/packages/data-provider/src/types/content.ts
-index 3c418a722d0562ca81c9f05aa4dacfc6d63ecb97..40a66b8cf935770ebb87eb35f9d092d52dfe0f44 100644
+index f1dccfe9150d1a708c61d6af5c7bcfd626436600..9bc5c5a34949f774d183e6243665926449b2c443 100644
 --- a/packages/data-provider/src/types/content.ts
 +++ b/packages/data-provider/src/types/content.ts
-@@ -230,6 +230,10 @@ export type SummaryContentPart = {
+@@ -234,6 +234,10 @@ export type SummaryContentPart = {
    model?: string;
    provider?: string;
    createdAt?: string;
@@ -1312,10 +1298,10 @@ index 3c418a722d0562ca81c9f05aa4dacfc6d63ecb97..40a66b8cf935770ebb87eb35f9d092d5
      messageId: string;
      contentIndex: number;
 diff --git a/packages/data-schemas/src/methods/conversation.spec.ts b/packages/data-schemas/src/methods/conversation.spec.ts
-index 3f06f1e37a19a77869d849ca00f8bfc548087822..e9c5cb2e0cc748b87c19d065d22df98efa1496e5 100644
+index 21abe5d7a85192e4f98acc6ccf9194a8d9dfd33c..68611eadf7ce7f01bf7d418bcca62004479146f3 100644
 --- a/packages/data-schemas/src/methods/conversation.spec.ts
 +++ b/packages/data-schemas/src/methods/conversation.spec.ts
-@@ -7005,7 +7005,12 @@ describe('Conversation Operations', () => {
+@@ -8211,7 +8211,12 @@ describe('Conversation Operations', () => {
        };
        const skillManifest = [{ id: 'skill-1', name: 'analysis', version: 3 }];
        const discoveredToolNames = ['deferred_lookup', 'deferred_write'];
@@ -1330,10 +1316,10 @@ index 3f06f1e37a19a77869d849ca00f8bfc548087822..e9c5cb2e0cc748b87c19d065d22df98e
        const compactionSemanticIndex = {
          version: 1 as const,
 diff --git a/packages/data-schemas/src/methods/conversation.ts b/packages/data-schemas/src/methods/conversation.ts
-index 16bbe6117513aee8df2129121b92d2128dbbd633..c86ea27d7689bd96ec1419403efc6aaf02e66521 100644
+index 4ae2516ce5b027f327d36778a3597b96955840fe..8c0490f79d602fbfc00a627d6f7bd15c144378c4 100644
 --- a/packages/data-schemas/src/methods/conversation.ts
 +++ b/packages/data-schemas/src/methods/conversation.ts
-@@ -1250,6 +1250,13 @@ export function createConversationMethods(
+@@ -1608,6 +1608,13 @@ export function createConversationMethods(
      ) {
        throw new RangeError('Event actor summary state is invalid');
      }
@@ -1348,10 +1334,10 @@ index 16bbe6117513aee8df2129121b92d2128dbbd633..c86ea27d7689bd96ec1419403efc6aaf
        input.contextMeta != null &&
        (!Number.isFinite(input.contextMeta.calibrationRatio) ||
 diff --git a/packages/data-schemas/src/schema/convo.ts b/packages/data-schemas/src/schema/convo.ts
-index 3a24aae0f5a38cf26fd0da77b68c52e40b771222..d50df4a857695ea813ef43b97d241b27ba4c27ce 100644
+index 4bcb506b2883f5afdda39bf68444d18dba385a25..77af8f683bef30aa607296e93eacab576eb09cb1 100644
 --- a/packages/data-schemas/src/schema/convo.ts
 +++ b/packages/data-schemas/src/schema/convo.ts
-@@ -171,6 +171,11 @@ const convoSchema: Schema<IConversation> = new Schema(
+@@ -245,6 +245,11 @@ const convoSchema: Schema<IConversation> = new Schema(
              },
              tokenCount: { type: Number, min: 0, required: true },
              version: { type: Number, min: 1 },
@@ -1364,10 +1350,10 @@ index 3a24aae0f5a38cf26fd0da77b68c52e40b771222..d50df4a857695ea813ef43b97d241b27
            _id: false,
            default: undefined,
 diff --git a/packages/data-schemas/src/types/convo.ts b/packages/data-schemas/src/types/convo.ts
-index a50357e0f00912b6386f19ca6681a03668196348..ac9bd3457fcd918735a8a1a120b9b044857a4755 100644
+index 2d1e3f485cdd6cbf35289e534b6b73c681683e98..1531fca8d1e11f6b8ebe4e65c5afa68819d3b06f 100644
 --- a/packages/data-schemas/src/types/convo.ts
 +++ b/packages/data-schemas/src/types/convo.ts
-@@ -69,6 +69,8 @@ export interface IAgentEventActorSkillIdentity {
+@@ -81,6 +81,8 @@ export interface IAgentEventActorSkillIdentity {
  export interface IAgentEventActorSummary {
    text: string;
    tokenCount: number;

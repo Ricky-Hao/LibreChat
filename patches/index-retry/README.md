@@ -1,6 +1,6 @@
 # 已同源的 index retry helper
 
-状态：`upstream`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`upstream`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 固定基线已含 createIndexesWithRetry 和 retry.spec.ts，不再携带第二份 helper。task-callbacks 保留需要的索引初始化调用方。
 

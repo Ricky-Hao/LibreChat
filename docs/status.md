@@ -1,6 +1,6 @@
 # 行为映射与替代边界
 
-本表吸收独立文档提交 `2e79586e547131de06494bed2f3274f4745ca435` 的 26 行状态记录，并保留完整 fork 源 `38c026db83d0ca12a067083b5c1551c1bca2754b` 的来源信息。执行基线固定为 upstream main `d4e85d2205c78413ee27d631d7e3b7313556f21d`（v0.8.9）；原记录对 upstream dev `0eadbc45b1304b5986ce1c324bfda1421faaabfe` 的比较只作为历史来源。
+本表吸收独立文档提交 `2e79586e547131de06494bed2f3274f4745ca435` 的 26 行状态记录，并保留完整 fork 源 `38c026db83d0ca12a067083b5c1551c1bca2754b` 的来源信息。执行基线固定为 upstream main `94707095c46a8b656f3a0e37ea8829fc5dbababe`（v0.9.0-rc1）；原记录对 upstream dev `0eadbc45b1304b5986ce1c324bfda1421faaabfe` 的比较只作为历史来源。
 
 `manifest.json` 是唯一执行顺序。本表按原行为记录顺序展示映射，目录内 README 记录完整来源 SHA、后续修正、依赖及维护合同，`tests.json` 指向生成应用中的实际检查入口。
 
@@ -31,17 +31,17 @@
 | 23. Internal files versus delivered artifacts | [file-guidance](../patches/file-guidance/README.md) | local | workspace/scratch/delivery 模型指引；不构成 collector 或秘密隔离保证，不单独作为保留完整 fork SDK 的理由。 |
 | 24. Visible conversation loading priority | [loading-priority](../patches/loading-priority/README.md) | local | 提前可见会话查询，沿用 enabled 条件、不增加查询；独立于历史窗口，性能需实际 Lighthouse。 |
 | 25. Devcontainer, fork image CI, build/test adaptations | [dev-environment](../patches/dev-environment/README.md)、[fork-image](../patches/fork-image/README.md)、[test-adaptations](../patches/test-adaptations/README.md) | local | 分别维护 Coder/locked setup、旧 rickyhao/dev 镜像入口兼容载荷和当前有效 fixture；活动镜像入口在补丁仓根，从 manifest 生成应用。保留基线 a11y workflow，不重放过期 fixture。 |
-| 26. Vendored SDK, lock/build wiring and prior artifacts | [sdk](../patches/sdk/README.md) | keep | 携带当前消费的 4.2.11-ricky.2 本地候选、源码 patch、元数据、锁文件和构建接线。 |
+| 26. Vendored SDK, lock/build wiring and prior artifacts | [sdk](../patches/sdk/README.md) | keep | 携带当前消费的 4.2.41-ricky.1 本地候选、源码 patch、元数据、锁文件和构建接线。 |
 
 另有 [contributor-guidance](../patches/contributor-guidance/README.md) 文档载荷（local），保存应用 AGENTS 和 PR template 的净差异。根 AGENTS 负责补丁仓自身维护。合并三对行为、拆出环境/镜像/测试责任并保留贡献指南后，原清单共 26 条目、24 份载荷。
 
 随后新增 [file-search-provisioning](../patches/file-search-provisioning/README.md)（keep）：纯代码／MCP PTC 不无条件向量化附件；实际内层文件搜索先准备再重载工具，无 RAG 配置时定义、加载、上下文与 callback 一致停用搜索。保留任务 callback、权限、Agent／用户 scope、失败、重试和取消。
 
-本轮新增 [pinned-drag](../patches/pinned-drag/README.md)（local），修复固定会话已在拖拽预览中换位、放置时仍保存旧顺序的竞态。当前清单共 28 条目、25 份载荷，包含 `keep` 12、`feature` 4、`local` 9 和 `upstream` 3。
+后续新增 [pinned-drag](../patches/pinned-drag/README.md)（local），修复固定会话已在拖拽预览中换位、放置时仍保存旧顺序的竞态。当前清单共 28 条目、25 份载荷，包含 `keep` 12、`feature` 4、`local` 9 和 `upstream` 3。
 
 ## 替代证据
 
-替代提交均为 `d4e85d2205c78413ee27d631d7e3b7313556f21d` 的祖先。
+替代提交均为 `94707095c46a8b656f3a0e37ea8829fc5dbababe` 的祖先。
 
 | 责任组 | 上游提交 | 固定基线中的证据与剩余责任 |
 | --- | --- | --- |
@@ -51,7 +51,25 @@
 | sidebar-focus | `fa9031ae74f32e21c42d26c082a6b704b2e9bfd6` [#18001](https://github.com/LibreChat-AI/LibreChat/pull/18001) | `OpenSidebar.tsx` 保留桌面主动焦点及移动 drawer handoff，`OpenSidebar.spec.tsx` 覆盖组件行为，`c380c9e5d53eecf1569da2e151a9188e11a628a6` 补浏览器证据。 |
 | index-retry | `e2b2839375d5e8052dec4785bf3117ce27aa67dc` | 上游有 `createIndexesWithRetry` 与 `retry.spec.ts`。callback 索引调用方继续由 `task-callbacks` 维护。 |
 
-## v0.8.9 接口适配
+## v0.9.0-rc1 接口适配
+
+从 `061e22fef89260befa39f0e813f0b7e9f65ee846`（应用基线 `d4e85d2205c78413ee27d631d7e3b7313556f21d`）和 SDK `4.2.11-ricky.4` 迁移。上版 `patches` 的 run `46637913943` attempt 1 于 2026-12-26 09:10 UTC 经负责人复核为 completed/success，镜像为 `ghcr.io/ricky-hao/librechat:sha-061e22fef89260befa39f0e813f0b7e9f65ee846@sha256:f4b13cb86fc72619408cdc1fe0b8f631335f59f087083777307187d7ac4cdc59`。这条记录仅指上版。本轮交付本地候选。
+
+- SDK 升至 `4.2.41-ricky.1`，两处依赖、根锁和 Docker 使用同一 tarball。保留上游 Node 24.24.0 镜像及字体、静态资源步骤。
+- 消息与摘要读取接入新版 history 和 playground 发布一致性检查。保留可见性、ownership、Azure 文件处理、惰性附件与取消信号。Skill 元数据和历史阶段跟随新版载体。
+- 中止保存接入 `agents/stop.ts`，使用保留前缀投影后的路径。子代理聚合复用上游计时、Skill 标识和嵌套处理，继续维护运行时快照、归属及可恢复内容。延迟初始化保留配置变化拒绝。
+- PTC 与 callback 共用新版工具加载与执行上下文，保留内层权限、错误、回调绑定、幂等及脱敏。文件搜索沿用上游文件归属检查，按需准备资源。MCP 图片继续限定前台有效读回，保留上游非视觉文本占位及附件。
+- 聊天路由使用带 readiness 的滚动控制，嵌入列表保留上游逻辑。保留重访、恢复预算、离屏行重用、原生弹层和拖拽合同。上表已替代项继续由上游提供。
+
+### 本地验收（2026-12-26）
+
+- [SDK 候选](../patches/sdk/README.md) 已用正式工具从维护提交生成，归档及源码 patch 与 vendor 逐字节一致。上游 SDK 套件通过 2,966 项，`formatAgentMessages.test.ts` 的一项连续 assistant 消息用例在固定上游已标为 `it.skip`，不计通过。另通过离线追踪测试及实际安装后的 25 个导出路径检查。
+- 28 个依赖闭包和完整 `check`、`apply` 通过。独立生成应用的 373 个路径与清单一致，重放 tree 和本地应用提交 `c941b55d88531672e58eb4e7544a486179664dd4` 的 tree 均为 `39e9105203cc4bd531ee133354625f28ddd1c441`。应用提交仅用于本地审阅和确定项目检查范围。
+- 按合同执行，失败项修复后复验，按最终有效结果去重。57 项 focused 含 130 个 Jest 套件、8,038 项测试，以及 SDK、开发环境、旧镜像工作流和文档检查。6 项 types 使用上游脚本的 `tsc --noEmit` 路径。10 项 browser 共 90 个 Playwright 用例（含 3 个生产分块探针），单 worker、零重试。主仓上述业务合同无跳过或待办。
+- 在干净应用提交上，以固定基线为比较起点跑完 2 项 project。静态检查、Lighthouse 历史与性能用例均通过。模拟每次查询 250 ms 延迟时，三次 LCP 中位数 3,773 ms，CLS 中位数 0.000217，参考 CPU 最低 TBT 184 ms。原 pre-push 在本地检查相同提交范围，通过类型、未使用 i18n 键与依赖等慢速检查。原钩子排除的配置迁移测试另用一次性 PostgreSQL 16 和内存 Mongo 跑完 88 项。ESLint 配置本身未受差异影响。
+- 生产构建、独立 `npm ci --omit=dev` 的两端 SDK 加载、5 项客户端构建回归及额外 86 项模型请求、传输和消息预览测试通过。Node 24.22.1、npm 11.13.0，本地 Chromium 与隔离服务。没有构建 Docker 镜像、调用线上模型或验收生产持久化服务。本轮无远端发布或部署记录。
+
+## v0.8.9 接口适配（历史）
 
 - SDK 消费迁至 `4.2.11-ricky.1`。更新 programmatic telemetry、tool execution observer 和初始化模型调用，保留 intent、inner-call identity、错误分类、host 回调及模型授权。[SDK 来源](../patches/sdk/README.md)
 - 合并上游配置、queued turns、Responses 和 stream steering 新入口，保留 bounded reads、终态恢复、消息 ACL/retained prefix 及子 agent 归属和重连快照。

@@ -1,8 +1,8 @@
 diff --git a/packages/api/src/agents/tools.spec.ts b/packages/api/src/agents/tools.spec.ts
-index 757bc603fcf15d39c445fcddb5a600ee6dc210fb..40c75ab4bbed21dc273c00b286df3e3bf5f3d384 100644
+index f9cdf1768d9b18933b9aa1fdebba0137c776e003..78136b675adbc6f7e23cf272f64ce94307fad348 100644
 --- a/packages/api/src/agents/tools.spec.ts
 +++ b/packages/api/src/agents/tools.spec.ts
-@@ -1477,6 +1477,67 @@ describe('registerFileAuthoringTools', () => {
+@@ -1559,6 +1559,67 @@ describe('registerFileAuthoringTools', () => {
      expect(filePathDescription(editFile)).not.toContain('rename skills');
    });
  
@@ -71,10 +71,10 @@ index 757bc603fcf15d39c445fcddb5a600ee6dc210fb..40c75ab4bbed21dc273c00b286df3e3b
      const result = registerFileAuthoringTools({
        toolRegistry: makeRegistry(),
 diff --git a/packages/api/src/agents/tools.ts b/packages/api/src/agents/tools.ts
-index 5ce5ff3bb18a9e6be1b12f85a7b90d4f22b38efb..63723e68e5b05c7ceec4c8c8c505e2cdb8ce7416 100644
+index ecf400f00370d42f12115a21e704515f6e36d39c..d4b437abaa79eb383c7929b24497b4d33ea2e9d0 100644
 --- a/packages/api/src/agents/tools.ts
 +++ b/packages/api/src/agents/tools.ts
-@@ -821,13 +821,20 @@ const LIST_WORKSPACE_FILES_TOOL_DEF: LCTool = Object.freeze({
+@@ -896,13 +896,20 @@ const LIST_WORKSPACE_FILES_TOOL_DEF: LCTool = Object.freeze({
    }) as LCTool['parameters'],
  }) as LCTool;
  
@@ -97,7 +97,7 @@ index 5ce5ff3bb18a9e6be1b12f85a7b90d4f22b38efb..63723e68e5b05c7ceec4c8c8c505e2cd
      },
      content: {
        type: 'string',
-@@ -848,8 +855,7 @@ const CODE_CREATE_FILE_PARAMETERS: LCTool['parameters'] = Object.freeze({
+@@ -924,8 +931,7 @@ const CODE_CREATE_FILE_PARAMETERS: LCTool['parameters'] = Object.freeze({
    properties: {
      path: {
        type: 'string',
@@ -107,56 +107,56 @@ index 5ce5ff3bb18a9e6be1b12f85a7b90d4f22b38efb..63723e68e5b05c7ceec4c8c8c505e2cd
      },
      content: {
        type: 'string',
-@@ -942,26 +948,23 @@ const CODE_EDIT_FILE_PARAMETERS: LCTool['parameters'] = Object.freeze({
+@@ -1019,26 +1025,22 @@ const CODE_EDIT_FILE_PARAMETERS: LCTool['parameters'] = Object.freeze({
    required: ['path'],
  }) as LCTool['parameters'];
  
 -const SKILL_CREATE_FILE_DESCRIPTION = `Create a new file, or overwrite an existing file with explicit intent.
 -
 -Use for new files and full rewrites. Requires overwrite: true to replace existing files.
-+const SKILL_CREATE_FILE_DESCRIPTION = `Create a new file or full rewrite. Requires overwrite: true to replace existing files.
- 
+-
 -Paths starting with "skills/" write skill files:
 -- skills/{skillName}/SKILL.md - main instructions; keep it lean with YAML frontmatter, trigger-friendly description, workflow steps, and short snippets.
--- skills/{skillName}/references/{file} - long docs, schemas, examples, large templates, HTML/CSS/JS dashboards.
+-- skills/{skillName}/references/{file} - docs, schemas, examples for read_file. If scripts open them, set code-env-references: true in SKILL.md frontmatter.
 -- skills/{skillName}/scripts/{file} - helper scripts.
 -- skills/{skillName}/assets/{file} - static assets.
--- skills/{skillName}/templates/{file} - reusable output templates.
-+Skill paths:
-+- skills/{skillName}/SKILL.md: lean instructions, YAML frontmatter, trigger-friendly description, steps and short snippets. The frontmatter name must match {skillName}.
-+- skills/{skillName}/references/{file}: long docs, schemas, examples, large templates, HTML/CSS/JS.
-+- skills/{skillName}/scripts/{file}: helpers.
-+- skills/{skillName}/assets/{file}: static assets.
-+- skills/{skillName}/templates/{file}: reusable templates.
-+To rename, create skills/{newName}/SKILL.md. Bundle large artifacts (e.g. references/template.html); say when to read/reuse them.
- 
--For SKILL.md, frontmatter name must match {skillName}; create skills/{newName}/SKILL.md to rename. Put large runnable artifacts in bundled files such as references/template.html, and have SKILL.md tell the agent when to read or reuse them.
-+${SKILL_SANDBOX_CREATE_FILE_GUIDANCE}`;
+-- skills/{skillName}/templates/{file} - output templates, HTML/CSS/JS dashboards.
+-
+-For SKILL.md, frontmatter name must match {skillName}; create skills/{newName}/SKILL.md to rename. Put large runnable artifacts in files such as templates/template.html, and have SKILL.md say when to use them.
++const SKILL_CREATE_FILE_DESCRIPTION = `Create or fully rewrite a file. Replacing requires overwrite: true.
  
 -Non-skills paths target the code-execution sandbox when enabled. Prefer /mnt/data/{file}.`;
-+const CODE_CREATE_FILE_DESCRIPTION = `Create a new file or rewrite more than half a file. Requires overwrite: true to replace existing files; refuses otherwise.
++Under skills/{skillName}/:
++- SKILL.md: lean instructions, YAML frontmatter, trigger-friendly description, steps and snippets. The frontmatter name must match {skillName}.
++- references/{file}: docs, schemas and examples for read_file. If scripts open them, set code-env-references: true in SKILL.md.
++- scripts/{file}: helpers.
++- assets/{file}: static assets.
++- templates/{file}: templates and dashboards.
++To rename, create skills/{newName}/SKILL.md. Put large artifacts in e.g. templates/template.html and explain when to use them.
++${SKILL_SANDBOX_CREATE_FILE_GUIDANCE}`;
  
 -const CODE_CREATE_FILE_DESCRIPTION = `Create a new file, or overwrite an existing file with explicit intent.
-+Targets code-execution sandbox paths. ${SANDBOX_CREATE_FILE_GUIDANCE}
++const CODE_CREATE_FILE_DESCRIPTION = `Create a new file or rewrite more than half a file. Requires overwrite: true to replace existing files; refuses otherwise.
  
 -Use for new files and full rewrites where the change is larger than half the file. Requires overwrite: true to replace existing files. Refuses otherwise.
--
++Targets code-execution sandbox paths. ${SANDBOX_CREATE_FILE_GUIDANCE}
+ 
 -Targets code-execution sandbox paths. Prefer /mnt/data/{file} for files that should remain available to later sandbox calls.
 +${INTERNAL_FILE_EXPORT_GUIDANCE}
  
  Very long content can exceed the streamed tool-argument limit (64 KB by default) and fail the call. For large files, create the file with its first section, then extend it with edit_file.`;
  
-@@ -1015,6 +1018,8 @@ const ATTACHED_CODE_CREATE_FILE_DESCRIPTION = `Create a new file in the selected
+@@ -1153,6 +1155,8 @@ const ATTACHED_CODE_CREATE_FILE_DESCRIPTION = `Create a new file in the selected
  
- Use a path in the form "workspace/{relativePath}". Requires overwrite: true to replace an existing file and refuses otherwise. The workspace may be an existing project, a Git repository, or an empty directory.
+ Use a path in the form "workspace/{relativePath}". Requires overwrite: true to replace an existing file and refuses otherwise. To change part of a file, use edit_file.
  
 +Keep authorized persistent project files in this workspace, not in an execution-scoped artifact directory. Do not create report copies or execution prompts solely for internal recordkeeping; a callback completion notice is not a request for attachments.
 +
  Very long content can exceed the streamed tool-argument limit (64 KB by default). The attached workspace also limits each write to 1 MiB. Keep each call bounded.`;
  
  const ATTACHED_CODE_EDIT_FILE_DESCRIPTION = `Apply one or more ordered text replacements to an existing file in the selected attached environment.
-@@ -1022,8 +1027,8 @@ const ATTACHED_CODE_EDIT_FILE_DESCRIPTION = `Apply one or more ordered text repl
- Use a path in the form "workspace/{relativePath}". Every old_text must match exactly one location at its step in the batch, unless that edit sets replace_all. Exact matching is tried first; where this environment allows it, whitespace-only differences are also accepted, and a whitespace-only miss names the line to copy. Up to 100 replacements and 1 MiB of edit text are allowed; the entire batch commits atomically or makes no change. A failure names every edit that did not apply and why, and may quote the current text where a missing edit most likely belongs; fix those edits against any quoted current text (read_file shows lines it leaves out or shortens), and retry.`;
+@@ -1160,8 +1164,8 @@ const ATTACHED_CODE_EDIT_FILE_DESCRIPTION = `Apply one or more ordered text repl
+ Use a path in the form "workspace/{relativePath}". Every old_text must match exactly one location, including whitespace, unless that edit sets replace_all. Copy it from read_file without the line numbers. Put several changes to one file in edits: they apply in order, and the entire batch commits atomically or makes no change. Up to 100 replacements and 1 MiB of edit text are allowed. A failure names every edit that did not apply and why, and may quote the current text; correct those edits and retry.`;
  
  const ATTACHED_SKILL_CREATE_FILE_DESCRIPTION = `${SKILL_CREATE_FILE_DESCRIPTION.replace(
 -  'Non-skills paths target the code-execution sandbox when enabled. Prefer /mnt/data/{file}.',
@@ -166,7 +166,7 @@ index 5ce5ff3bb18a9e6be1b12f85a7b90d4f22b38efb..63723e68e5b05c7ceec4c8c8c505e2cd
  )}`;
  
  const ATTACHED_SKILL_EDIT_FILE_DESCRIPTION = `Apply targeted text replacements to an existing file.
-@@ -1044,8 +1049,8 @@ function attachedFileAuthoringParameters(
+@@ -1182,8 +1186,8 @@ function attachedFileAuthoringParameters(
        path: {
          type: 'string',
          description: includeSkillFileInstructions

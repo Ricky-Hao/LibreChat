@@ -1,6 +1,6 @@
 # MCP 服务端发起 ping 的响应
 
-状态 `keep`。应用基线 `d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态 `keep`。应用基线 `94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留合法空成功响应，避免 transport wrapper 在时间窗口内压掉 server-initiated ping；client liveness probe 保持原合同。
 

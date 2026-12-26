@@ -1,16 +1,22 @@
 diff --git a/README.md b/README.md
-index 30ea086e024aa4c3ebb35f7156d556ceb9824de7..110a8d06edd87fa4f38a89838111e40947e15dc9 100644
+index c037d623f7376a3eafd872c672e37f0175550794..9261bc9145b1e153aaee0488a038d0661e397ed2 100644
 --- a/README.md
 +++ b/README.md
-@@ -84,2 +84,3 @@ Read the [full v0.8.9 changelog](https://www.librechat.ai/changelog/v0.8.9).
+@@ -82,6 +82,7 @@ Read the [full v0.9.0-rc1 changelog](https://www.librechat.ai/changelog/v0.9.0-r
+   - Open-Source & Self-Hostable: powered by [ClickHouse/code-interpreter](https://github.com/ClickHouse/code-interpreter)
+ 
  - 🔦 **Agents & Tools Integration**:  
 +  - [External task callbacks](docs/task-callbacks.md): optionally resume an Agent conversation when an external executor delivers its terminal result.
    - **[LibreChat Agents](https://www.librechat.ai/docs/features/agents)**:
+     - No-Code Agent Builder: Build specialized, AI-driven helpers
+     - Agent Marketplace: Discover and deploy community-built agents
 diff --git a/api/app/clients/tools/manifest.json b/api/app/clients/tools/manifest.json
-index c6ffa08c1c35a260ed1a5d7a407841727b338d3c..79e53e67bbfe9634bf66f884abd1c7f8e9b3bcbf 100644
+index bebf260e9e62bba5c04b92fdcb759c2a619ec848..c4880ff3aa3f86c6856bff2630baac1ff0c3c728 100644
 --- a/api/app/clients/tools/manifest.json
 +++ b/api/app/clients/tools/manifest.json
-@@ -93,2 +93,9 @@
+@@ -101,6 +101,13 @@
+     "description": "Let the agent pause mid-run to ask you a clarifying question and wait for your answer.",
+     "authConfig": []
    },
 +  {
 +    "name": "External Task Callback",
@@ -20,11 +26,15 @@ index c6ffa08c1c35a260ed1a5d7a407841727b338d3c..79e53e67bbfe9634bf66f884abd1c7f8
 +    "authConfig": []
 +  },
    {
+     "name": "Stable Diffusion",
+     "pluginKey": "stable-diffusion",
 diff --git a/api/app/clients/tools/util/handleTools.js b/api/app/clients/tools/util/handleTools.js
-index fa8c3cad2eca112799042d2a3f3081db887f19b5..34e6fd8a7901b48dbea5ce53de837127fca05502 100644
+index a055e663d2eed966671fec9b3e0f26a04d9324dc..379f51e92e6472a32aff2cb3e31f35c9240e11b5 100644
 --- a/api/app/clients/tools/util/handleTools.js
 +++ b/api/app/clients/tools/util/handleTools.js
-@@ -25,4 +25,6 @@ const {
+@@ -29,8 +29,10 @@ const {
+   SET_MEMORY_TOOL_NAME,
+   setWebSearchContext,
    DELETE_MEMORY_TOOL_NAME,
 -  createAskUserQuestionTool,
 -  ASK_USER_QUESTION_TOOL_NAME,
@@ -33,7 +43,11 @@ index fa8c3cad2eca112799042d2a3f3081db887f19b5..34e6fd8a7901b48dbea5ce53de837127
 +  encryptV2,
 +  decryptV2,
    resolveWebSearchSSRFAgents,
-@@ -429,4 +431,11 @@ const loadTools = async ({
+   codeExecutionAuthHeaders,
+   getCodeFileLocation,
+@@ -496,8 +498,15 @@ const loadTools = async ({
+         });
+       };
        continue;
 -    } else if (tool === ASK_USER_QUESTION_TOOL_NAME) {
 -      requestedTools[tool] = async () => createAskUserQuestionTool();
@@ -47,78 +61,88 @@ index fa8c3cad2eca112799042d2a3f3081db887f19b5..34e6fd8a7901b48dbea5ce53de837127
 +          decrypt: decryptV2,
 +        });
        continue;
+     } else if (tool === SET_MEMORY_TOOL_NAME || tool === DELETE_MEMORY_TOOL_NAME) {
+       requestedTools[tool] = () =>
 diff --git a/api/server/routes/agents/index.js b/api/server/routes/agents/index.js
-index 48dfd4a3bf4b3912b0301a730f5cf20bac7fc6aa..e9613b319dcf71e33cb77d23955a6a8c37406ad2 100644
+index 22360efe72fb76a550ca29a154e0c35476989589..2b04f388ee0f593caf73c2ace5471130fe1d93a3 100644
 --- a/api/server/routes/agents/index.js
 +++ b/api/server/routes/agents/index.js
-@@ -162,2 +162,6 @@ router.use('/v1', openai);
+@@ -162,6 +162,10 @@ router.use('/v1/conversations', conversations);
+ router.use('/v1', openai);
  
+ router.use('/chat', protectChatReplayTelemetry);
 +router.post('/task-callbacks', (req, res, next) =>
 +  require('~/server/services/Agents/triggers').taskCallbackHandler(req, res, next),
 +);
 +
  router.use(requireJwtAuth);
-@@ -817,3 +821,4 @@ router.post('/chat/abort', chatConfigMiddleware, async (req, res, next) => {
-           const persistenceErrors = [];
--          const { jobData, text, content } = pendingAbortResult;
-+          const { jobData, text, content, userSubmittedPaths, userSubmittedMessageFieldPaths } =
-+            pendingAbortResult;
-           /** `abortJob` treats a delivered `created` event as a real turn even
-@@ -875,10 +880,4 @@ router.post('/chat/abort', chatConfigMiddleware, async (req, res, next) => {
-               isCreatedByUser: false,
--              ...(Array.isArray(jobData.userSubmittedPaths) &&
--                jobData.userSubmittedPaths.length > 0 && {
--                  userSubmittedPaths: jobData.userSubmittedPaths,
--                }),
--              ...(Array.isArray(jobData.userSubmittedMessageFieldPaths) &&
--                jobData.userSubmittedMessageFieldPaths.length > 0 && {
--                  userSubmittedMessageFieldPaths: jobData.userSubmittedMessageFieldPaths,
--                }),
-+              userSubmittedPaths,
-+              userSubmittedMessageFieldPaths,
-               /** The run published its compact context meta onto the job ahead
+ // Capture the short-lived trigger identity immediately after authentication. Downstream
+ // middleware reads this stable decision instead of re-verifying an expired token.
 diff --git a/api/server/services/Agents/triggers.js b/api/server/services/Agents/triggers.js
-index 7b3890452648a633347f954bfa51c1a2328c7c6b..be35db89895ff6e89613fb63cb46ef0fbb78e75c 100644
+index 8d5c033dcd1340741f4792570ca6141752cf9aa6..f7aaf1e55d0af42e51fa2bddad9f9b81982db93d 100644
 --- a/api/server/services/Agents/triggers.js
 +++ b/api/server/services/Agents/triggers.js
-@@ -14,4 +14,7 @@ const {
+@@ -20,6 +20,8 @@ const {
    GenerationJobManager,
+   SUBSCRIPTION_SOURCE,
+   createWatchContinueResolver,
 +  createTaskCallbackLifecycle,
 +  TASK_CALLBACK_SOURCE,
  } = require('@librechat/api');
- const methods = require('~/models');
-+const { getAppConfig } = require('~/server/services/Config/app');
- 
-@@ -59,2 +62,8 @@ const eventActorAdapter = createAgentEventContinueResolver({
- let service;
+ const mongoose = require('mongoose');
+ const {
+@@ -95,6 +97,12 @@ const ephemeralRunAccess = createEphemeralRunAccess({
+   getUserById: methods.getUserById,
+   getRoleByName: methods.getRoleByName,
+ });
 +const taskCallbacks = createTaskCallbackLifecycle({
 +  methods,
-+  getConfig: getAppConfig,
++  getConfig: (...args) => require('~/server/services/Config/app').getAppConfig(...args),
 +  getGenerationJob: (conversationId) => GenerationJobManager.getJob(conversationId),
 +  enqueue: (...args) => service.enqueue(...args),
 +});
  const queuedTurnLifecycle = createAgentQueuedTurnLifecycle({
-@@ -86,2 +95,3 @@ service = createAgentTriggerService({
+   methods,
+   getGenerationJob: (conversationId) => GenerationJobManager.getJob(conversationId),
+@@ -146,6 +154,7 @@ service = createAgentTriggerService({
+       [SUBAGENT_COMPLETION_SOURCE, subagentCompletionAdapter],
+       [BACKGROUND_TOOL_COMPLETION_SOURCE, backgroundToolCompletionAdapter],
        [AGENT_QUEUED_TURN_SOURCE, queuedTurnLifecycle.prepareContinue],
 +      [TASK_CALLBACK_SOURCE, taskCallbacks.prepareContinue],
      ]),
-@@ -92,2 +102,3 @@ const initializeAgentTriggerService = async (options) => {
+     sources: new Map([[SUBSCRIPTION_SOURCE, watchContinueAdapter]]),
+   }),
+@@ -154,6 +163,7 @@ service = createAgentTriggerService({
+ const initializeAgentTriggerService = async (options) => {
+   ephemeralRunAccess.bind(options?.getAccessibleMCPServers);
    await service.initialize(options);
 +  await taskCallbacks.initialize();
    await queuedTurnLifecycle.initialize({
-@@ -98,2 +109,3 @@ const initializeAgentTriggerService = async (options) => {
+     maxIdleIntervalMs: options?.idlePolling?.queuedTurnMaxIntervalMs,
+     idleCeilingMs: options?.idleCeilingMs,
+@@ -162,6 +172,7 @@ const initializeAgentTriggerService = async (options) => {
+ };
+ 
  const stopAgentTriggerService = async () => {
 +  await taskCallbacks.stop();
    await queuedTurnLifecycle.stop();
-@@ -108,2 +120,3 @@ module.exports = {
+   await service.stop();
+ };
+@@ -173,6 +184,7 @@ const purgeAgentTriggerDeliveriesForUser = async (userId) => {
+ module.exports = {
    isAgentTriggerServiceReady: service.isReady,
+   bindAgentTriggerDispatch: service.bindDispatch,
 +  taskCallbackHandler: taskCallbacks.handler,
    initializeAgentTriggerService,
+   stopAgentTriggerService,
+   dispatchAgentTrigger: service.dispatch,
 diff --git a/api/server/services/Agents/triggers.spec.js b/api/server/services/Agents/triggers.spec.js
-index c41b5e88f1e89e7fcbb2c56cc0d6e958a6035b81..ecc600b0f89ad45fca6f3aba1650dd757b82a3e8 100644
+index 470d95cfbe4b9ec4c31c144693c7f7380568ce25..c6410dda2b8331d093c2572fee784ca1f558116c 100644
 --- a/api/server/services/Agents/triggers.spec.js
 +++ b/api/server/services/Agents/triggers.spec.js
-@@ -18,2 +18,8 @@ const mockQueuedTurnLifecycle = {
+@@ -17,6 +17,12 @@ const mockQueuedTurnLifecycle = {
+   schedule: jest.fn(),
+   cancel: jest.fn(),
  };
 +const mockTaskCallbacks = {
 +  prepareContinue: jest.fn(),
@@ -127,47 +151,75 @@ index c41b5e88f1e89e7fcbb2c56cc0d6e958a6035b81..ecc600b0f89ad45fca6f3aba1650dd75
 +  stop: jest.fn(),
 +};
  
-@@ -29,2 +35,4 @@ jest.mock('@librechat/api', () => ({
+ const mockWatchContinue = jest.fn();
+ 
+@@ -39,6 +45,8 @@ jest.mock('@librechat/api', () => ({
+     mockCreateBackgroundToolCompletionWakeupResolver(...args),
+   createSubagentCompletionWakeupResolver: jest.fn(() => jest.fn()),
    createAgentQueuedTurnLifecycle: jest.fn(() => mockQueuedTurnLifecycle),
 +  createTaskCallbackLifecycle: jest.fn(() => mockTaskCallbacks),
 +  TASK_CALLBACK_SOURCE: 'external-task-callback',
    BACKGROUND_TOOL_COMPLETION_SOURCE: 'background-tool-completion',
-@@ -42,2 +50,3 @@ jest.mock('../ChannelAuthority', () => {
+   SUBAGENT_COMPLETION_SOURCE: 'subagent-completion',
+   AGENT_QUEUED_TURN_SOURCE: 'agent-queued-turn',
+@@ -54,6 +62,7 @@ jest.mock('../Responses', () => ({ backgroundResponseSourceDispatchers: new Map(
+ jest.mock('../ChannelAuthority', () => {
+   throw new Error('Generic triggers must not import channel authority');
  });
 +jest.mock('~/server/services/Config/app', () => ({ getAppConfig: jest.fn() }));
  
-@@ -115,2 +124,3 @@ describe('agent trigger service composition', () => {
+ describe('agent trigger service composition', () => {
+   it("continues a subscription's watched conversation through the watch resolver", () => {
+@@ -162,6 +171,7 @@ describe('agent trigger service composition', () => {
+       options,
+     );
      expect(mockQueuedTurnLifecycle.initialize).toHaveBeenCalledWith({ maxIdleIntervalMs: 60_000 });
 +    expect(mockTaskCallbacks.initialize).toHaveBeenCalledTimes(1);
    });
+ 
+   it('hands the deployment-wide ceiling to the queued-turn worker as well', async () => {
 diff --git a/api/server/services/ToolService.js b/api/server/services/ToolService.js
-index 76a6bf903620e9c864b41443f5b2653cf3cba9be..4fc6d8c911774612b27494476b63104dc5029582 100644
+index b70576d75c959b87eaf1c3cfb71ecaeba97f49b9..138778c733a3ac73e02bd38a0493e524cd3dfe43 100644
 --- a/api/server/services/ToolService.js
 +++ b/api/server/services/ToolService.js
-@@ -44,3 +44,3 @@ const {
+@@ -46,7 +46,7 @@ const {
+   isContentFilterError,
+   isFileAuthoringToolDefinition,
    normalizeActionToolName,
 -  ASK_USER_QUESTION_TOOL_NAME,
 +  nativeAgentToolCapability,
    splitMCPToolKey,
-@@ -936,4 +936,4 @@ async function loadToolDefinitionsWrapper({
+   buildServerNameAliases,
+   findShadowedServerNames,
+@@ -529,8 +529,8 @@ async function loadToolDefinitionsWrapper({
+     if (tool === Tools.memory) {
+       return checkCapability(AgentCapabilities.memory);
      }
 -    if (tool === ASK_USER_QUESTION_TOOL_NAME) {
 -      return checkCapability(AgentCapabilities.ask_user_question);
 +    if (nativeAgentToolCapability(tool)) {
 +      return checkCapability(nativeAgentToolCapability(tool));
      }
-@@ -1733,4 +1733,4 @@ async function loadAgentTools({
+     if (isActionTool(tool)) {
+       return actionsEnabled;
+@@ -1346,8 +1346,8 @@ async function loadAgentTools({
+       return includesWebSearch;
+     } else if (tool === Tools.memory) {
        return checkCapability(AgentCapabilities.memory);
 -    } else if (tool === ASK_USER_QUESTION_TOOL_NAME) {
 -      return checkCapability(AgentCapabilities.ask_user_question);
 +    } else if (nativeAgentToolCapability(tool)) {
 +      return checkCapability(nativeAgentToolCapability(tool));
      } else if (isActionTool(tool)) {
+       return actionsEnabled;
+     } else if (tool?.includes(Constants.mcp_delimiter)) {
 diff --git a/api/server/services/__tests__/ToolService.spec.js b/api/server/services/__tests__/ToolService.spec.js
-index baf93a0fe09295b0bc94a33eb40a8cf14130747d..c016ceb1e088ece5d5dd206b0db5a98809dd6f74 100644
+index 198fff354a2831409e9fdec12b9ffb57f71a06ad..977789ade43fd5155b58de92b0a49482b2422ec6 100644
 --- a/api/server/services/__tests__/ToolService.spec.js
 +++ b/api/server/services/__tests__/ToolService.spec.js
-@@ -4076,2 +4076,70 @@ describe('ToolService - Action Capability Gating', () => {
+@@ -3950,6 +3950,74 @@ describe('ToolService - Action Capability Gating', () => {
+       expect([...result.configurable.ptcToolMap.keys()]).toEqual(['programmatic_tool']);
+     });
  
 +    it.each([
 +      { label: 'explicit bound opt-in', allowed: true },
@@ -238,40 +290,35 @@ index baf93a0fe09295b0bc94a33eb40a8cf14130747d..c016ceb1e088ece5d5dd206b0db5a988
 +    });
 +
      it('intersects PTC loading with the SDK live caller projection', async () => {
+       const capabilities = [
+         AgentCapabilities.tools,
 diff --git a/api/server/services/start/tools.js b/api/server/services/start/tools.js
-index eff91036734c9ef4637565f9b4ffc26f9dcfbb4c..fdfe5d6dc433c8431fb98df325324cb3e9e86c76 100644
+index e726bf2505ee5e8f5bae9f9bc144a13dd9aaed3a..27ca289b694fcdadb6a4563f9d7ec1355cafbcd6 100644
 --- a/api/server/services/start/tools.js
 +++ b/api/server/services/start/tools.js
-@@ -13,2 +13,3 @@ const {
+@@ -13,6 +13,7 @@ const {
+   oaiToolkit,
+   geminiToolkit,
    createAskUserQuestionTool,
 +  createTaskCallbackTool,
    toToolParameters,
-@@ -92,2 +93,3 @@ function loadAndFormatTools({ directory, adminFilter = [], adminIncluded = [] })
+ } = require('@librechat/api');
+ const { toolkits } = require('~/app/clients/tools/manifest');
+@@ -92,6 +93,7 @@ function loadAndFormatTools({ directory, adminFilter = [], adminIncluded = [] })
+   const basicToolInstances = [
+     new Calculator(),
      createAskUserQuestionTool(),
 +    createTaskCallbackTool(),
      ...Object.values(oaiToolkit),
-diff --git a/client/src/components/Chat/Messages/Content/Markdown.tsx b/client/src/components/Chat/Messages/Content/Markdown.tsx
-index 0e2e212b59e6e09795d928ccdae4c5a938b252cb..254b1de8db89989b6dfa8b800d3fb7e62f0e3d71 100644
---- a/client/src/components/Chat/Messages/Content/Markdown.tsx
-+++ b/client/src/components/Chat/Messages/Content/Markdown.tsx
-@@ -1,2 +1,3 @@
- import React, { memo, useRef, useEffect } from 'react';
-+import { redactTaskCallbackIds } from 'librechat-data-provider';
- import { FADE_HYDRATION_THRESHOLD } from '@librechat/chat/components';
-@@ -13,3 +14,7 @@ type TContentProps = {
- 
--const Markdown = memo(function Markdown({ content = '', isLatestMessage }: TContentProps) {
-+const Markdown = memo(function Markdown({
-+  content: rawContent = '',
-+  isLatestMessage,
-+}: TContentProps) {
-+  const content = redactTaskCallbackIds(rawContent);
-   const { useMessage, useLaTeXParsing, useSmoothStreaming } = useMessagePartsHost();
+     ...Object.values(geminiToolkit),
+   ];
 diff --git a/client/src/components/SidePanel/Agents/Tools/items/__tests__/catalog.spec.ts b/client/src/components/SidePanel/Agents/Tools/items/__tests__/catalog.spec.ts
-index 96e70c5e7347214f1102fd1894b6df71eb19f69f..9a8368cc73e968e1663205e5f4f64c3f8496b9c6 100644
+index 00b2aa2e7c1923aef178ea27257da14503695c33..8c323cf4b84d371cb081ece79ea227eed73b4aa9 100644
 --- a/client/src/components/SidePanel/Agents/Tools/items/__tests__/catalog.spec.ts
 +++ b/client/src/components/SidePanel/Agents/Tools/items/__tests__/catalog.spec.ts
-@@ -74,2 +74,21 @@ describe('buildCatalog', () => {
+@@ -80,6 +80,25 @@ describe('buildCatalog', () => {
+     expect(systemDefined?.kind === 'builtin' && systemDefined.userProvidedAuth).toBe(false);
+   });
  
 +  test('surfaces task callbacks as a capability-gated built-in', () => {
 +    const plugin = makePlugin({
@@ -293,12 +340,16 @@ index 96e70c5e7347214f1102fd1894b6df71eb19f69f..9a8368cc73e968e1663205e5f4f64c3f
 +  });
 +
    test('surfaces ask_user_question as a BUILTIN (not a plugin) when the server lists it', () => {
+     const askPlugin = makePlugin({ pluginKey: 'ask_user_question', name: 'Ask User' });
+     const items = buildCatalog({ ...askInputs, regularTools: [askPlugin] });
 diff --git a/client/src/components/SidePanel/Agents/Tools/items/catalog.ts b/client/src/components/SidePanel/Agents/Tools/items/catalog.ts
-index a4f95b90a5c35dcfcefdf911128c8fc835ee6d2d..413ae2880a09447f34da7e900abd5a02d86e572a 100644
+index 0eac2a17760d15603f6c0e042729f71b60c728aa..98dcce07945e600b3caa4e53b27811f006aa12b5 100644
 --- a/client/src/components/SidePanel/Agents/Tools/items/catalog.ts
 +++ b/client/src/components/SidePanel/Agents/Tools/items/catalog.ts
-@@ -182,2 +182,15 @@ export function buildCatalog(inputs: BuildCatalogInputs): AgentItem[] {
- 
+@@ -213,6 +213,18 @@ export function buildCatalog(inputs: BuildCatalogInputs): AgentItem[] {
+       description: 'com_agents_artifact_library_info',
+     });
+   }
 +  if (
 +    enabled.has(AgentCapabilities.task_callbacks) &&
 +    inputs.regularTools.some((plugin) => plugin.pluginKey === 'create_task_callback')
@@ -311,75 +362,80 @@ index a4f95b90a5c35dcfcefdf911128c8fc835ee6d2d..413ae2880a09447f34da7e900abd5a02
 +      description: 'com_agents_task_callback_info',
 +    });
 +  }
-+
+ 
    if (inputs.showMemory) {
-@@ -214,3 +227,3 @@ export function buildCatalog(inputs: BuildCatalogInputs): AgentItem[] {
+     items.push({
+@@ -249,7 +261,7 @@ export function buildCatalog(inputs: BuildCatalogInputs): AgentItem[] {
+ 
+   if (enabled.has(AgentCapabilities.tools)) {
      for (const plugin of inputs.regularTools) {
 -      if (plugin.pluginKey === 'ask_user_question') {
 +      if (plugin.pluginKey === 'ask_user_question' || plugin.pluginKey === 'create_task_callback') {
          continue; // surfaced as a builtin above — don't double-list as a plugin
+       }
+       items.push({
 diff --git a/client/src/components/SidePanel/Agents/Tools/items/icons.ts b/client/src/components/SidePanel/Agents/Tools/items/icons.ts
-index 3ddd5461c54eeaac8cb4ec01fd443bcc434ee57e..96f7d1f7afcc1287fa022a721bd02dbc536ef96b 100644
+index f305e446818aff5a951a1ea7bb6959a8bc7c2c64..3fc512d5a4f4bf456a18d7e35161b18ba9d85bba 100644
 --- a/client/src/components/SidePanel/Agents/Tools/items/icons.ts
 +++ b/client/src/components/SidePanel/Agents/Tools/items/icons.ts
-@@ -62,2 +62,3 @@ const BUILTIN_ICONS: Record<string, ItemIcon> = {
+@@ -71,6 +71,7 @@ const BUILTIN_ICONS: Record<string, ItemIcon> = {
+     Icon: Shapes,
+     colorClass: 'bg-series-6/15 text-series-6',
    },
 +  create_task_callback: { Icon: Layers, colorClass: 'bg-series-7/15 text-series-7' },
  };
+ 
+ const KIND_FALLBACK_ICONS: Record<AgentItem['kind'], ItemIcon> = {
 diff --git a/client/src/components/SidePanel/Agents/Tools/items/mutations.ts b/client/src/components/SidePanel/Agents/Tools/items/mutations.ts
-index f7debe7dc4dc98aa0c24923c5230d7d47a020b0b..ae8386bc9a953032fb0f32d341a585f2868c8641 100644
+index 0fbb9398cc223d2f73b02c27c10a3637cc33a286..2e52a1f202e7216cee5300b11d33780ee3ad9fb6 100644
 --- a/client/src/components/SidePanel/Agents/Tools/items/mutations.ts
 +++ b/client/src/components/SidePanel/Agents/Tools/items/mutations.ts
-@@ -24,3 +24,3 @@ function builtinTogglePatch(id: string, selected: boolean): TogglePatch {
+@@ -48,6 +48,7 @@ function builtinTogglePatch(id: string, selected: boolean): TogglePatch {
    }
--  if (id === 'ask_user_question') {
-+  if (id === 'ask_user_question' || id === 'create_task_callback') {
-     // Native tool presented as a builtin — it has no capability field; the
+   if (
+     id === 'ask_user_question' ||
++    id === 'create_task_callback' ||
+     id === AgentCapabilities.agent_builder ||
+     id === AgentCapabilities.artifact_tools
+   ) {
 diff --git a/client/src/components/SidePanel/Agents/Tools/items/selectors.ts b/client/src/components/SidePanel/Agents/Tools/items/selectors.ts
-index 2735f490c96e4d6c4d33d63253a0529bab1ef1b3..d8cfc152f6971229ee52eb789d31db9da05885e1 100644
+index 88daa6fd3293b36fc34021788c4998f144519f1d..3ac414749a9a54bedeb8c44226459b4515b293d7 100644
 --- a/client/src/components/SidePanel/Agents/Tools/items/selectors.ts
 +++ b/client/src/components/SidePanel/Agents/Tools/items/selectors.ts
-@@ -62,2 +62,4 @@ function isBuiltinSelected(item: AgentItem, form: FormSelection): boolean {
-       return form.tools.includes('ask_user_question');
+@@ -80,6 +80,8 @@ function isBuiltinSelected(
+       return form.tools.includes(AgentCapabilities.agent_builder);
+     case 'artifact_tools':
+       return form.tools.includes(AgentCapabilities.artifact_tools);
 +    case 'create_task_callback':
 +      return form.tools.includes('create_task_callback');
      default:
+       return false;
+   }
 diff --git a/client/src/components/SidePanel/Agents/Tools/items/types.ts b/client/src/components/SidePanel/Agents/Tools/items/types.ts
-index 43e0f1872cd3cf4dc5c3e70727c9e78d7ea3915b..42b40bf7ad5c700e64a3ade13753606b398c7f86 100644
+index d36ef90111e10a000a204867e42936e0f11e9262..1000adfdb009f80ecac3d1be8b2ff0dcc00dc737 100644
 --- a/client/src/components/SidePanel/Agents/Tools/items/types.ts
 +++ b/client/src/components/SidePanel/Agents/Tools/items/types.ts
-@@ -24,2 +24,3 @@ export type BuiltinId =
-   | 'ask_user_question'
+@@ -27,6 +27,7 @@ export type BuiltinId =
+   | `${AgentCapabilities.agent_builder}`
+   | `${AgentCapabilities.artifact_tools}`
+   | `${AgentCapabilities.subagent_graphs}`
 +  | 'create_task_callback'
    | `${AgentCapabilities.subagents}`
-diff --git a/client/src/hooks/Messages/useCopyToClipboard.ts b/client/src/hooks/Messages/useCopyToClipboard.ts
-index 4353d4048caed7f426fc1235cefb0c0068c7493f..a6c0dec45ad9e60fbb972cfe8bd8b5cd6e7ba703 100644
---- a/client/src/hooks/Messages/useCopyToClipboard.ts
-+++ b/client/src/hooks/Messages/useCopyToClipboard.ts
-@@ -4,3 +4,3 @@ import { useRecoilValue } from 'recoil';
- import { parseWakeupMessage } from '@librechat/chat';
--import { ContentTypes, SearchResultData } from 'librechat-data-provider';
-+import { ContentTypes, SearchResultData, redactTaskCallbackIds } from 'librechat-data-provider';
- import type { TMessage, TMessageContentParts } from 'librechat-data-provider';
-@@ -56,3 +56,3 @@ function getMessageParts({ text, content }: Partial<Pick<TMessage, 'text' | 'con
-   if (!Array.isArray(content) || content.length === 0) {
--    const messageText = text ?? '';
-+    const messageText = redactTaskCallbackIds(text ?? '');
-     return messageText.length > 0 ? [messageText] : [];
-@@ -62,3 +62,3 @@ function getMessageParts({ text, content }: Partial<Pick<TMessage, 'text' | 'con
-   for (const part of content) {
--    const partText = getPartText(part);
-+    const partText = redactTaskCallbackIds(getPartText(part));
-     if (partText.length > 0) {
+   | 'handoffs';
+ 
 diff --git a/client/src/locales/en/translation.json b/client/src/locales/en/translation.json
-index ece65bff6afcf01cc0d0e76f730473702b7e4701..cf0551f2dca8b99abb2bea7572c46b0ab5f7b5ea 100644
+index 3fa8cfd68cc1eb9c18c86670538ddf6cebbfa3ae..950d53bb37613e21b62ad92a90d1c018d42e8821 100644
 --- a/client/src/locales/en/translation.json
 +++ b/client/src/locales/en/translation.json
-@@ -183,2 +183,4 @@
-   "com_ui_channels_add": "Add channel",
+@@ -617,6 +617,8 @@
+   "com_ui_playground_no_messages": "No messages are left in this conversation to attach this to.",
+   "com_ui_playground_refresh": "Message saved. Reload the conversation to see the change.",
+   "com_ui_playground_stale": "The conversation changed. Review the current branch and try again.",
 +  "com_ui_task_callback": "External Task Callback",
 +  "com_agents_task_callback_info": "Resume this conversation automatically when an external executor delivers its task result.",
    "com_ui_pr_account_checking": "Checking connection",
+   "com_ui_pr_account_connect": "Connect",
+   "com_ui_pr_account_connect_aria": "Connect {{0}}",
 diff --git a/docs/task-callbacks.md b/docs/task-callbacks.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..2083adbccf278873a4a37d7c59e8bd27e8e7d519
@@ -657,11 +713,13 @@ index 0000000000000000000000000000000000000000..2083adbccf278873a4a37d7c59e8bd27
 +while its pending callback deliveries remain. Live Agent/Skill configuration,
 +publication, deployments and production webhooks are separate operator actions.
 diff --git a/librechat.example.yaml b/librechat.example.yaml
-index 584b72bf32c5f8e76a39f36d0b2c2b0725e4deeb..1e6f6a946ec47028c7dfc4334ea2675e6bc8525f 100644
+index ac3780858c05928dcf9388d0c292d0cb11288776..f7cb1a980846abe9140b733a71de807c0a71dc7a 100644
 --- a/librechat.example.yaml
 +++ b/librechat.example.yaml
-@@ -1025,2 +1025,15 @@ endpoints:
-   #     # selfUrl: 'https://librechat.internal'
+@@ -1594,6 +1594,19 @@ endpoints:
+   #     # completionWaitMaxIntervalMs keeps its own cap.
+   #     # idlePolling:
+   #     #   maxIntervalMs: 900000
 +  #   # External executor results can resume the original Agent conversation.
 +  #   # Also opt in to "task_callbacks" in capabilities and attach create_task_callback.
 +  #   # See docs/task-callbacks.md. The callback ID goes only in the POST body.
@@ -676,6 +734,8 @@ index 584b72bf32c5f8e76a39f36d0b2c2b0725e4deeb..1e6f6a946ec47028c7dfc4334ea2675e
 +  #     recoveryBatchSize: 25
 +  #     branchMessageLimit: 2000
    #   # (optional) Automatic conversational delivery for supported completed background tasks.
+   #   # Enabled by default; set false to keep background tools and subagents poll-only.
+   #   backgroundTasks:
 diff --git a/packages/api/src/agents/callbackDefinition.ts b/packages/api/src/agents/callbackDefinition.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c711a0481738748f4ad25f94667d39655121a838
@@ -2312,17 +2372,19 @@ index 0000000000000000000000000000000000000000..ae603a926396680c8fcddee3da985e3b
 +  };
 +}
 diff --git a/packages/api/src/agents/index.ts b/packages/api/src/agents/index.ts
-index 81214dfe9ca6249fee3c3bfdc4b86baf81e57cd6..73226d79a431f884ae9256854c690c18391064b6 100644
+index 621471caddd480e057b148cbf284d30623aba0ed..560fd980fcf0276534465b6f698de2f3ef34503b 100644
 --- a/packages/api/src/agents/index.ts
 +++ b/packages/api/src/agents/index.ts
-@@ -107,1 +107,2 @@
+@@ -196,3 +196,4 @@
 +export * from './callbacks';
  export { captureAuthoredSkills, restoreAuthoredSkills } from './authored';
+ 
+ export { createSdkModelHost } from './remoteSdk/builder';
 diff --git a/packages/api/src/agents/ptc.ts b/packages/api/src/agents/ptc.ts
 index 4ca36f4c1d8ae7bfb60feccfd44835fe8cd2502e..a6827442aba87af78bf9748079c741dd64935edc 100644
 --- a/packages/api/src/agents/ptc.ts
 +++ b/packages/api/src/agents/ptc.ts
-@@ -1,7 +1,120 @@
+@@ -1,9 +1,122 @@
 -import { PROGRAMMATIC_TOOL_INPUT, normalizeProgrammaticToolResponse } from '@librechat/agents';
 -import type { StructuredToolInterface } from '@librechat/agents/langchain/tools';
 +import { isToolMessage } from '@librechat/agents/langchain/messages';
@@ -2445,13 +2507,21 @@ index 4ca36f4c1d8ae7bfb60feccfd44835fe8cd2502e..a6827442aba87af78bf9748079c741dd
 +}
 +
  /** Whole-preview budget for one inner call's arguments. */
-@@ -131,2 +244,5 @@ export function instrumentPtcToolMap({
+ const ARGS_PREVIEW_MAX_CHARS = 96;
+ /** Per-value budget, so one long string can't crowd out the other keys. */
+@@ -129,6 +242,9 @@ export function instrumentPtcToolMap({
+   traceExclusions,
+   emit,
  }: InstrumentPtcToolMapParams): Map<string, StructuredToolInterface> {
 +  // Later tools can receive the raw or encoded registration as input.
 +  const privateResults = toolMap.has(TASK_CALLBACK_TOOL);
 +  includePreviews = includePreviews && !privateResults;
    let sequence = 0;
-@@ -157,3 +273,9 @@ export function instrumentPtcToolMap({
+   /** Emission is telemetry: a dead stream must never fail the program. */
+   const safeEmit = (event: PtcToolCallEvent): void => {
+@@ -155,7 +271,13 @@ export function instrumentPtcToolMap({
+             return Reflect.get(target, property, target);
+           }
            return async (input: unknown, config?: unknown): Promise<unknown> => {
 -            const callId = `${toolCallId}:${sequence++}`;
 +            const innerId = (config as PtcInvocationConfig | undefined)?.[
@@ -2462,16 +2532,24 @@ index 4ca36f4c1d8ae7bfb60feccfd44835fe8cd2502e..a6827442aba87af78bf9748079c741dd
 +                ? JSON.stringify([toolCallId, innerId])
 +                : `${toolCallId}:${sequence++}`;
              const startedAt = Date.now();
-@@ -225,3 +347,3 @@ export function instrumentPtcToolMap({
+             safeEmit({
+               tool_call_id: toolCallId,
+@@ -223,7 +345,7 @@ export function instrumentPtcToolMap({
+                 durationMs: Date.now() - startedAt,
+                 ...(runId != null ? { runId } : {}),
                });
 -              throw error;
 +              throw privateResults ? new Error(PTC_TOOL_FAILED) : error;
              }
+           };
+         },
 diff --git a/packages/api/src/agents/triggers/README.md b/packages/api/src/agents/triggers/README.md
-index 8433de2a98e8959dbb4f5fca7aaada0a2517bd51..6d0d8da805716bab2bb7f6451a2b244438fc2287 100644
+index eb57727544afa71dc785dbca80234d9a4ad70257..7e761c504f851de2ea2279cb803d606d30db4f9a 100644
 --- a/packages/api/src/agents/triggers/README.md
 +++ b/packages/api/src/agents/triggers/README.md
-@@ -132,2 +132,10 @@ migration is needed; optional activity reporting preserves the existing numeric/
+@@ -142,6 +142,14 @@ migration is needed; optional activity reporting preserves the existing numeric/
+ 
+ ## Remote event ingress
  
 +Generic external executors use the separately gated
 +[external task callback tool and webhook](../../../../../docs/task-callbacks.md).
@@ -2482,57 +2560,93 @@ index 8433de2a98e8959dbb4f5fca7aaada0a2517bd51..6d0d8da805716bab2bb7f6451a2b2444
 +the existing event-driven child actor semantics below are unchanged.
 +
  Authenticated controllers and source adapters can enqueue the same durable envelope through
+ `POST /api/agents/v1/events`. The endpoint uses Remote Agents API-key authentication, the remote
+ agents feature permission, and the target agent's existing remote-view ACL. Send exactly one
 diff --git a/packages/api/src/agents/triggers/service.delivery.spec.ts b/packages/api/src/agents/triggers/service.delivery.spec.ts
-index 9637102a68b1054052c460efdfc29d0a1f24baab..69c5cb011a6196e5bfb6cfdfaa7c1b39eec0a6f8 100644
+index 93641f2f2b04ef6932d6495ea29075ca142da715..f0364a445547169626cdc72ab483f671a3e592fd 100644
 --- a/packages/api/src/agents/triggers/service.delivery.spec.ts
 +++ b/packages/api/src/agents/triggers/service.delivery.spec.ts
-@@ -8,2 +8,3 @@ import {
-   AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V3,
+@@ -13,6 +13,7 @@ import {
+   AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_RUN_BUDGET_V1,
+   AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_MESSAGE_V1,
+   AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_START_V1,
 +  AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1,
    getTenantId,
-@@ -198,2 +199,3 @@ describe('durable agent trigger service', () => {
-           AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V3,
+   SYSTEM_TENANT_ID,
+ } from '@librechat/data-schemas';
+@@ -234,6 +235,7 @@ describe('durable agent trigger service', () => {
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_RUN_BUDGET_V1,
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_MESSAGE_V1,
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_START_V1,
 +          AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1,
            AGENT_TRIGGER_WORKER_CAPABILITY_DETACHED_ACTION_V1,
-@@ -435,2 +437,3 @@ describe('durable agent trigger service', () => {
-           AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V3,
+         ],
+       }),
+@@ -477,6 +479,7 @@ describe('durable agent trigger service', () => {
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_RUN_BUDGET_V1,
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_MESSAGE_V1,
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_START_V1,
 +          AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1,
          ],
+       }),
+     );
 diff --git a/packages/api/src/agents/triggers/service.ts b/packages/api/src/agents/triggers/service.ts
-index a9af46c30037be40ca6ce6525313551eb9e7e549..c6983763bea76ae0dcfe2dbae9469961e48459a5 100644
+index aa052695973df20f4311e3298f612652a3c1b286..42f0d00e08737c945ae6fb3a78af155fcb195c7a 100644
 --- a/packages/api/src/agents/triggers/service.ts
 +++ b/packages/api/src/agents/triggers/service.ts
-@@ -9,2 +9,3 @@ import {
-   AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V3,
+@@ -17,6 +17,7 @@ import {
+   AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V1,
+   AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V2,
+   AGENT_TRIGGER_WORKER_CAPABILITY_FIXED_SCHEDULE_V1,
 +  AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1,
    logger,
-@@ -324,2 +325,3 @@ function createDeliveryStore(
-           AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V3,
+   runAsSystem,
+ } from '@librechat/data-schemas';
+@@ -404,6 +405,7 @@ function createDeliveryStore(
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_RUN_BUDGET_V1,
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_MESSAGE_V1,
+           AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_START_V1,
 +          AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1,
            ...(supportsDetachedActionCompletion()
+             ? [AGENT_TRIGGER_WORKER_CAPABILITY_DETACHED_ACTION_V1]
+             : []),
 diff --git a/packages/api/src/code/command.ts b/packages/api/src/code/command.ts
-index 81e5750af312a1b0b4fc42aaa8826403537875c8..ed5ac470c12da56f5ec9b37066ae98d72e013ebf 100644
+index 948e0f76eb19428fba18041c1cffa4aa48d711d9..62f4db4911771e6e5654f7fec1a9910b929997cc 100644
 --- a/packages/api/src/code/command.ts
 +++ b/packages/api/src/code/command.ts
-@@ -31,2 +31,3 @@ import {
+@@ -31,6 +31,7 @@ import {
  import { BACKGROUND_TOOL_INVOCATION_CONFIG_KEY } from '~/agents/invocation';
+ import { unknownArguments, unknownArgumentsMessage } from './arguments';
+ import { formatDuration, formatMemory } from './resources';
 +import { bindPtcCallbackContext } from '~/agents/ptc';
+ import { toWorkspaceRelativePath } from './paths';
  
-@@ -395,3 +396,3 @@ export function createContextProgrammaticBashTool(
+ const DEFAULT_OUTPUT_BYTES = 256 * 1024;
+@@ -434,7 +435,7 @@ export function createContextProgrammaticBashTool(
+   const configuredDefault = attached
+     ? context.codeEnvironmentConfigSchema?.limits?.defaultCommandTimeoutMs
      : undefined;
 -  if (configuredDefault == null) return bashTool;
 +  if (configuredDefault == null) return bindPtcCallbackContext(bashTool);
  
-@@ -419,3 +420,3 @@ export function createContextProgrammaticBashTool(
+   const maxTimeoutMs = options.runTimeoutMs ?? WORKSPACE_COMMAND_DEFAULT_TIMEOUT_MS;
+   const schema = structuredClone(bashTool.schema) as ReturnType<
+@@ -458,7 +459,7 @@ export function createContextProgrammaticBashTool(
+     const params = input as { timeout?: number };
+     return execute({ ...params, timeout: params.timeout ?? defaultTimeoutMs }, ...args);
    };
 -  return bashTool;
 +  return bindPtcCallbackContext(bashTool);
  }
+ 
+ /** Apply authorship before the SDK prepares the script and its replay requests. */
 diff --git a/packages/api/src/langfuse/config.spec.ts b/packages/api/src/langfuse/config.spec.ts
-index 16dda9ec05d4adc493c2769f2142985b1073e235..89f0540f9b18b9dd466030038f4e75af85bcb6a0 100644
+index 05c0c9b9caafd4f754a25e605baccf7ef98c656e..b34073129eb52a34529c1b57997119200cd144ca 100644
 --- a/packages/api/src/langfuse/config.spec.ts
 +++ b/packages/api/src/langfuse/config.spec.ts
-@@ -34,2 +34,11 @@ function clearEnv() {
+@@ -40,6 +40,15 @@ function clearEnv() {
+ }
+ 
  describe('buildLangfuseConfig', () => {
 +  it('redacts callback registration tool output when external callbacks are enabled', async () => {
 +    const { buildLangfuseConfig } = await import('./config');
@@ -2544,31 +2658,47 @@ index 16dda9ec05d4adc493c2769f2142985b1073e235..89f0540f9b18b9dd466030038f4e75af
 +    expect(config.toolOutputTracing?.redactedToolNames).toContain('create_task_callback');
 +  });
    beforeEach(() => {
+     clearEnv();
+     process.env.TENANT_ISOLATION_STRICT = 'true';
 diff --git a/packages/api/src/langfuse/config.ts b/packages/api/src/langfuse/config.ts
-index 10e626ed79ac96b155331f5d756ebf6c97064262..0121bf70e7dbafd18ad4d5d80b233e463386ef4b 100644
+index 4bf9fff64cf78c75d1fae581fb79010713423660..b8f8f149764c713f74be1f95379e05b6d0c8b557 100644
 --- a/packages/api/src/langfuse/config.ts
 +++ b/packages/api/src/langfuse/config.ts
-@@ -278,2 +278,5 @@ export function buildLangfuseConfig({
+@@ -329,6 +329,9 @@ export function buildLangfuseConfig({
+ 
+   const langfuse: LangfuseRunConfigWithTraceAttributes = {
      deterministicTraceId: true,
 +    ...(appConfig?.endpoints?.agents?.taskCallbacks?.enabled === true && {
 +      toolOutputTracing: { redactedToolNames: ['create_task_callback'] },
 +    }),
    };
+   if (privacy != null) {
+     langfuse.privacy = privacy;
 diff --git a/packages/api/src/tools/classification.ts b/packages/api/src/tools/classification.ts
-index 9ef234809bfde9a2786eff7d60f86c6eb35a4d92..0227fc365317d182e4d14ea5ca1fc6711c7356ba 100644
+index d6b47b6edc8542470d68c5a25da09aa4ff8676b0..7eb019c90133d001ce8f4c407c9ecc0d696f0278 100644
 --- a/packages/api/src/tools/classification.ts
 +++ b/packages/api/src/tools/classification.ts
-@@ -38,2 +38,3 @@ import { sanitizeGeminiSchema } from '~/mcp/zod';
+@@ -37,6 +37,7 @@ import { createContextProgrammaticBashTool } from '~/code/command';
+ import { sanitizeGeminiSchema } from '~/mcp/zod';
+ import { bindServerToolName } from '~/mcp/alias';
  import { capturePersistedToolOptions } from '~/agents/options';
 +import { TASK_CALLBACK_TOOL, TaskCallbackToolDefinition } from '~/agents/callbackDefinition';
  
-@@ -433,3 +434,4 @@ export async function buildToolClassification(
+ export type { LCTool, LCToolRegistry, AllowedCaller, JsonSchemaType };
+ 
+@@ -434,7 +435,8 @@ export async function buildToolClassification(
+   const additionalTools: GenericTool[] = [];
+ 
    const mcpTools = loadedTools.filter(isMCPTool);
 -  if (mcpTools.length === 0) {
 +  const hasTaskCallback = loadedTools.some((tool) => tool.name === TASK_CALLBACK_TOOL);
 +  if (mcpTools.length === 0 && !hasTaskCallback) {
      return {
-@@ -447,2 +449,14 @@ export async function buildToolClassification(
+       additionalTools,
+       toolDefinitions: [],
+@@ -448,6 +450,18 @@ export async function buildToolClassification(
+   const mcpToolAliases = collectMCPToolAliases(mcpToolDefs);
+   aliasMCPToolOptions(mcpToolAliases, agentToolOptions);
    const toolRegistry: LCToolRegistry = buildToolRegistry(mcpToolDefs, agentToolOptions);
 +  if (hasTaskCallback) {
 +    toolRegistry.set(TASK_CALLBACK_TOOL, {
@@ -2583,19 +2713,30 @@ index 9ef234809bfde9a2786eff7d60f86c6eb35a4d92..0227fc365317d182e4d14ea5ca1fc671
 +    });
 +  }
  
+   /** Clean up temporary mcpJsonSchema property from tools now that registry is populated */
+   cleanupMCPToolSchemas(mcpTools);
 diff --git a/packages/api/src/tools/definitions.spec.ts b/packages/api/src/tools/definitions.spec.ts
-index 6ede0dcfe22278847a30c9d74c2c329f70c4af41..acb07dc9812fd340273ac40e8e2630201072224e 100644
+index 6944853558779a6be7764f80571b866a703d62b0..40f41ca148aa69afd76de10bdb216a9968119627 100644
 --- a/packages/api/src/tools/definitions.spec.ts
 +++ b/packages/api/src/tools/definitions.spec.ts
-@@ -2,2 +2,3 @@ import { ChatBedrockConverse } from '@langchain/aws';
+@@ -1,5 +1,6 @@
+ import { ChatBedrockConverse } from '@langchain/aws';
  import {
 +  Constants,
    Providers,
-@@ -16,2 +17,3 @@ import { loadToolDefinitions, orderMCPServerNames } from './definitions';
+   createSchemaOnlyTools,
+   WebSearchToolDefinition,
+@@ -14,6 +15,7 @@ import type {
+ } from './definitions';
+ import { loadToolDefinitions, orderMCPServerNames } from './definitions';
  import { toolkitExpansion, toolkitParent } from './toolkits/mapping';
 +import { TASK_CALLBACK_TOOL } from '~/agents/callbackDefinition';
- import { getToolDefinition } from './registry/definitions';
-@@ -44,2 +46,52 @@ describe('definitions.ts', () => {
+ import * as registryDefinitions from './registry/definitions';
+ import { getToolApprovalIdentity } from './approval';
+ import { formatMCPServerTools } from '~/mcp/tools';
+@@ -42,6 +44,56 @@ describe('definitions.ts', () => {
+   });
+ 
    describe('loadToolDefinitions', () => {
 +    it.each<{ callers?: Array<'direct' | 'code_execution'> }>([
 +      {},
@@ -2648,30 +2789,46 @@ index 6ede0dcfe22278847a30c9d74c2c329f70c4af41..acb07dc9812fd340273ac40e8e263020
 +    });
 +
      it.each([undefined, false, true])(
+       'gates selected comparison definitions on explicit opt-in (%p)',
+       async (githubCompareEnabled) => {
 diff --git a/packages/api/src/tools/definitions.ts b/packages/api/src/tools/definitions.ts
-index 399c95ba424fd9708a87ed0512539f6081f78cae..62c89654b8899b266e3c7e8f16b875f30ae357c9 100644
+index b8adbc3a0e4cd9ae6579cea7ba5531a39cb831da..561f043326be15fcbcee3ced47ec0c7019cc0b06 100644
 --- a/packages/api/src/tools/definitions.ts
 +++ b/packages/api/src/tools/definitions.ts
-@@ -29,2 +29,3 @@ import { toolkitExpansion } from './toolkits/mapping';
+@@ -30,6 +30,7 @@ import { getToolDefinition } from './registry/definitions';
+ import { toolkitExpansion, toolkitParent } from './toolkits/mapping';
  import { isMCPAllPlaceholder } from '~/mcp/utils';
+ import { orderNames } from '~/agents/promptCache';
 +import { TASK_CALLBACK_TOOL } from '~/agents/callbackDefinition';
  
-@@ -537,2 +538,6 @@ export async function loadToolDefinitions(
+ export interface MCPServerTool {
+   function?: {
+@@ -581,6 +582,10 @@ export async function loadToolDefinitions(
+       getToolApprovalIdentity(def),
+     ),
    ) as unknown as GenericTool[];
 +  // Classification must see this binding before deciding whether to add the PTC runner.
 +  if (builtInToolDefs.some((definition) => definition.name === TASK_CALLBACK_TOOL)) {
 +    loadedTools.push({ name: TASK_CALLBACK_TOOL } as GenericTool);
 +  }
  
+   const classificationResult = await buildToolClassification({
+     userId,
 diff --git a/packages/api/src/tools/registry/definitions.ts b/packages/api/src/tools/registry/definitions.ts
-index 846a4268816986fe32e66ef09bf2e99cc3f5e3a8..8d5979005951e6cc71d95d746ff3b03da5650ab7 100644
+index 64ad35e2d3463d13c407636106bfd12694bb1d90..b46f3a65904e8b67528cb9bc0e77262ac344eb1f 100644
 --- a/packages/api/src/tools/registry/definitions.ts
 +++ b/packages/api/src/tools/registry/definitions.ts
-@@ -7,2 +7,3 @@ import type { ExtendedJsonSchema } from './schema';
+@@ -5,6 +5,7 @@ import {
+ } from '@librechat/agents';
+ import type { ExtendedJsonSchema } from './schema';
  import { AskUserQuestionToolDefinition } from '~/agents/hitl/askUserQuestionTool';
 +import { TaskCallbackToolDefinition } from '~/agents/callbackDefinition';
  import { geminiToolkit } from '~/tools/toolkits/gemini';
-@@ -429,2 +430,8 @@ const agentToolDefinitions: Record<string, ToolRegistryDefinition> = {
+ import { oaiToolkit } from '~/tools/toolkits/oai';
+ 
+@@ -428,6 +429,12 @@ const agentToolDefinitions: Record<string, ToolRegistryDefinition> = {
+     schema: AskUserQuestionToolDefinition.schema as ExtendedJsonSchema,
+     toolType: 'builtin',
    },
 +  [TaskCallbackToolDefinition.name]: {
 +    name: TaskCallbackToolDefinition.name,
@@ -2680,29 +2837,86 @@ index 846a4268816986fe32e66ef09bf2e99cc3f5e3a8..8d5979005951e6cc71d95d746ff3b03d
 +    toolType: 'builtin',
 +  },
  };
+ 
+ export function getToolDefinition(toolName: string): ToolRegistryDefinition | undefined {
+diff --git a/packages/chat/src/components/markdown/Markdown.tsx b/packages/chat/src/components/markdown/Markdown.tsx
+index 047eca41679941d92173ee6a9deaf72be439da06..efd61468f4d930b3dddbae3f6da11b3d5b385a9c 100644
+--- a/packages/chat/src/components/markdown/Markdown.tsx
++++ b/packages/chat/src/components/markdown/Markdown.tsx
+@@ -1,4 +1,5 @@
+ import React, { memo, useMemo, useRef, useEffect, useContext } from 'react';
++import { redactTaskCallbackIds } from 'librechat-data-provider';
+ import type { NamedExoticComponent } from 'react';
+ import { remarkWithoutCitations, withoutUnfinishedCitation } from '../../core/markdown/citations';
+ import { remarkResources, withoutUnfinishedMarker } from '../../core/markdown/resources';
+@@ -37,7 +38,7 @@ const Markdown: NamedExoticComponent<MarkdownProps> = memo(function Markdown({
+   const resources = useContext(ResourceContext) != null;
+   const extensions = markdownExtensions?.();
+   const citations = extensions?.elements?.citation != null;
+-  let content = written;
++  let content = redactTaskCallbackIds(written);
+   if (streaming) {
+     content = citations ? content : withoutUnfinishedCitation(content);
+     content = resources ? withoutUnfinishedMarker(content) : content;
+diff --git a/packages/chat/src/core/clipboard.ts b/packages/chat/src/core/clipboard.ts
+index 3a863b9b23ab451056a1e2f0c8ab6599a0a1a9bf..0d76d0521a71603aa76b4bf89bc484bb24b0afdd 100644
+--- a/packages/chat/src/core/clipboard.ts
++++ b/packages/chat/src/core/clipboard.ts
+@@ -1,4 +1,4 @@
+-import { ContentTypes } from 'librechat-data-provider';
++import { ContentTypes, redactTaskCallbackIds } from 'librechat-data-provider';
+ import type { SearchResultData, StoredContentPart, TMessage } from 'librechat-data-provider';
+ import {
+   SPAN_REGEX,
+@@ -98,7 +98,8 @@ function getPartText(part: StoredContentPart): string {
+ function getMessageParts({ text, content, resources, isCreatedByUser }: ClipboardSource): string[] {
+   const bare = !Array.isArray(content) || content.length === 0;
+   const drawn = resources === true && !(isCreatedByUser ?? bare);
+-  const read = (written: string) => (drawn ? withoutResourceMarkers(written) : written);
++  const read = (written: string) =>
++    redactTaskCallbackIds(drawn ? withoutResourceMarkers(written) : written);
+   if (bare) {
+     const messageText = read(text ?? '');
+     return messageText.length > 0 ? [messageText] : [];
 diff --git a/packages/data-provider/src/config.ts b/packages/data-provider/src/config.ts
-index 2d1e88694c49efbe83dc1f8a33e0be59aa74e801..3d2b31979660a5e6a08d8936c77ea6dc8fe5e6a7 100644
+index 597136bedb8e9f9124c485e613b2c59b6a0086cc..cb43c3b0ebc5eb7f17fd10fffcd9e03792e16b88 100644
 --- a/packages/data-provider/src/config.ts
 +++ b/packages/data-provider/src/config.ts
-@@ -42,2 +42,3 @@ import {
- } from './types/scheduleConsent';
+@@ -51,6 +51,7 @@ import {
+ } from './types/skills';
+ import { INTEGRATION_SCOPES_MAX, INTEGRATION_SCOPE_MAX_LENGTH } from './types/integrations';
+ import { runGrantResourceBindingSchema } from './types/runGrant';
 +import { taskCallbackConfigSchema } from './taskCallbacks';
+ import { connectionKinds } from './types/connections';
  import { partialWithoutDefaults } from './zod';
-@@ -904,2 +905,3 @@ export enum AgentCapabilities {
+ 
+@@ -1039,6 +1040,7 @@ export enum AgentCapabilities {
+   skills = 'skills',
+   memory = 'memory',
    ask_user_question = 'ask_user_question',
 +  task_callbacks = 'task_callbacks',
    tools = 'tools',
-@@ -2464,2 +2466,3 @@ export const agentsEndpointSchema = baseEndpointSchema
+   /** @deprecated Retained for legacy configuration. Chain authoring is retired. */
+   chain = 'chain',
+@@ -3681,6 +3683,7 @@ export const agentsEndpointSchema = baseEndpointSchema
+           sharedCacheSlots: z.number().int().min(64).max(1_000_000).optional().default(65_536),
+         })
          .optional(),
 +      taskCallbacks: taskCallbackConfigSchema.optional(),
        /** Conversational background-task delivery policy. Automatic completion wakeups are
+        * enabled unless an administrator explicitly restores poll-only behavior. */
+       backgroundTasks: z
 diff --git a/packages/data-provider/src/index.ts b/packages/data-provider/src/index.ts
-index 0bb347ff3ceebcba2e7ab605e5453c16a0b8d48b..7c619f27019cf79aaa3326c394bfd57d16be17f9 100644
+index d75c97467fa7d2e48e441c21b4aa78223dda53ad..3a0655756d444e552c4a4ce7e7be3dc7b27d9532 100644
 --- a/packages/data-provider/src/index.ts
 +++ b/packages/data-provider/src/index.ts
-@@ -121,2 +121,3 @@ export * from './types/channelFeedback';
- export * from './types/channelRuns';
+@@ -157,6 +157,7 @@ export * from './types/subscriptions';
+ export * from './types/watches';
+ 
+ export * from './subagentGraphs';
 +export * from './taskCallbacks';
+ 
+ export * from './codeSetup';
  
 diff --git a/packages/data-provider/src/taskCallbacks.spec.ts b/packages/data-provider/src/taskCallbacks.spec.ts
 new file mode 100644
@@ -2808,62 +3022,88 @@ index 0000000000000000000000000000000000000000..e8c7cf527bf6d94c1647a95116e22ff1
 +  return text.replace(/\btcb_[A-Za-z0-9_-]*/g, '[task callback]');
 +}
 diff --git a/packages/data-schemas/src/config/parsers.spec.ts b/packages/data-schemas/src/config/parsers.spec.ts
-index a43b0b229b820b937c18d1618f7264816bec563b..27e6bd642466a1b633b44b00a60048da93c7dfd8 100644
+index 4d5f6d8892165e9a40dda739350b42a9f3aaea7e..3037fbbb8c34a5ac9c0c9acde9a6211c85d97019 100644
 --- a/packages/data-schemas/src/config/parsers.spec.ts
 +++ b/packages/data-schemas/src/config/parsers.spec.ts
-@@ -52,2 +52,5 @@ function buildInfo(level: string, meta: Record<string, unknown>): FormatterInfo
+@@ -51,6 +51,9 @@ function buildInfo(level: string, meta: Record<string, unknown>): FormatterInfo
+ }
+ 
  describe('redactMessage', () => {
 +  it('redacts external task bearers in incidental messages', () => {
 +    expect(redactMessage(`callback tcb_${'x'.repeat(43)}`)).toBe('callback tcb_[REDACTED]');
 +  });
    it('redacts sensitive token patterns anywhere in a message', () => {
+     expect(redactMessage('token: sk-abc123def')).toBe('token: sk-[REDACTED]');
+     expect(redactMessage('DISCORD_SERVICE_TOKEN=private-value')).toBe(
 diff --git a/packages/data-schemas/src/config/parsers.ts b/packages/data-schemas/src/config/parsers.ts
-index e65ba823857ac50853be88c804964d27b6e6748f..8931fe83f33237b27df0e9352d18cc586f3f12ec 100644
+index 04a312e3c9d39c025e7d4bc1fc92d3b939a53f5b..da6bfaa41932b5c5fb36d43c7f203a0aa4182367 100644
 --- a/packages/data-schemas/src/config/parsers.ts
 +++ b/packages/data-schemas/src/config/parsers.ts
-@@ -47,2 +47,3 @@ const PRESERVED_ERROR_PROPS = ['message', 'stack', 'name', 'code'] as const;
+@@ -48,6 +48,7 @@ const MAX_STRIP_DEPTH = 6;
+ const PRESERVED_ERROR_PROPS = ['message', 'stack', 'name', 'code'] as const;
+ 
  const sensitiveKeys: RegExp[] = [
 +  /\b(tcb_)[A-Za-z0-9_-]+/g,
    /\b(sk-)[a-zA-Z0-9_-]+/g, // OpenAI API key pattern
-@@ -77,3 +78,3 @@ const REDACTED_EMAIL_VALUE = '[REDACTED_EMAIL]';
+   /\b(Bearer )[^\s"']+/g, // Header: Bearer token pattern
+   /\b(api-key:? )[^\s"']+/gi, // Header: API key pattern
+@@ -67,7 +68,7 @@ let skipHeavyErrorFields = false;
+ const redactionPath = new Set<object>();
+ 
  const sensitiveMetadataKey =
--  /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|appid|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|password|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
-+  /^(callback_id|encryptedId|authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|appid|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|password|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
+-  /^(discord_service_token|authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|appid|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|password|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
++  /^(callback_id|encryptedId|discord_service_token|authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|appid|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|password|assertion|client[-_]?assertion|client[-_]?secret|code[-_]?verifier|credential|signature|connection[-_]?string)$/i;
  const errorStringProperties = new Set(['name', 'message', 'stack']);
+ 
+ function redactTokens(str: string): string {
 diff --git a/packages/data-schemas/src/index.ts b/packages/data-schemas/src/index.ts
-index 12ae518203e7380fab15c774aa8f7921eface08b..34b2a9c5051e13c70b122e2fb8c7fa0fe452c20e 100644
+index ae3a6fde5a541850f260c626c53c9e7ce8ce2b66..47f5c7c692f375841f0532a733d10450175669d9 100644
 --- a/packages/data-schemas/src/index.ts
 +++ b/packages/data-schemas/src/index.ts
-@@ -141,2 +141,3 @@ export {
-   AGENT_TRIGGER_WORKER_CAPABILITY_RESPONSES_RESUME_V1,
+@@ -314,6 +314,7 @@ export {
+   AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V1,
+   AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V2,
+   AGENT_TRIGGER_WORKER_CAPABILITY_FIXED_SCHEDULE_V1,
 +  AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1,
  } from './types/triggerDelivery';
-@@ -180,2 +181,8 @@ export {
+ export type * from './types';
+ export type * from './methods';
+@@ -367,6 +368,12 @@ export {
+   warnOnUnbackfilledAgentFavoriteCounts,
  } from './migrations';
+ export type { SearchTokenBackfillResult, AgentFavoriteBackfillResult } from './migrations';
 +export { createTaskCallbackMethods } from './methods/taskCallback';
 +export type {
 +  TaskCallbackMethods,
 +  TaskCallbackRecord,
 +  SealTaskCallbackResult,
 +} from './methods/taskCallback';
- export type { SearchTokenBackfillResult } from './migrations';
+ 
+ export { createBrowserSetupStore, createBrowserSetupBackend } from './methods/browserSetup';
+ export type * from './types/browserSetup';
 diff --git a/packages/data-schemas/src/methods/index.ts b/packages/data-schemas/src/methods/index.ts
-index bc642cd5019759c8abedd035131c8b2e46d51046..fc207ccf44f6628b1caf197a9959b41fff0c1136 100644
+index ed2a7ee3043a538776cdf177ef69e84feb2519d1..ca29ed62d3874eebbb2d9b0c99b02c421d2e7663 100644
 --- a/packages/data-schemas/src/methods/index.ts
 +++ b/packages/data-schemas/src/methods/index.ts
-@@ -20,2 +20,3 @@ import type { ToolApprovalGrantStorage } from 'librechat-data-provider';
- import type { ScheduleMCPConsentStorage } from './scheduleConsent';
-+import type { TaskCallbackMethods } from './taskCallback';
- import type { ClearFileCodeEnvRefsParams } from '~/types/file';
-@@ -24,2 +25,3 @@ import { createToolApprovalGrantMethods } from './toolApprovalGrant';
- import { createScheduleMCPConsentStorage } from './scheduleConsent';
-+import { createTaskCallbackMethods } from './taskCallback';
- export { createScheduleMCPConsentStorage } from './scheduleConsent';
-@@ -360,2 +362,3 @@ export type AllMethods = PermissionPrincipalStorage &
+@@ -2,6 +2,7 @@ import type { FixedScheduleWrites } from './fixedSchedule';
+ import type { AgentKeyRunMethods } from './agentKeyRun';
+ import type { RunBudgetMethods } from './runBudget';
+ import { createPermissionPrincipalMethods, type PermissionPrincipalStorage } from './provisioning';
++import { createTaskCallbackMethods, type TaskCallbackMethods } from './taskCallback';
+ import { createAgentKeyRunMethods } from './agentKeyRun';
+ import { createPlaygroundMethods } from './playground';
+ import { createRunBudgetMethods } from './runBudget';
+@@ -449,6 +450,7 @@ export type AllMethods = {
+   ListingInstallMethods &
+   AgentTriggerDeliveryMethods &
    AgentQueuedTurnMethods &
 +  TaskCallbackMethods &
-   ScheduleMCPConsentStorage &
-@@ -422,8 +425,11 @@ export function createMethods(
+   ScheduleMethods &
+   AgentMethods &
+   ConfigMethods &
+@@ -519,12 +521,15 @@ export function createMethods(
+   });
+ 
    const agentQueuedTurnMethods = createAgentQueuedTurnMethods(mongoose);
 +  const taskCallbackMethods = createTaskCallbackMethods(mongoose);
    const agentTriggerDeliveryMethods = createAgentTriggerDeliveryMethods(mongoose, {
@@ -2878,20 +3118,30 @@ index bc642cd5019759c8abedd035131c8b2e46d51046..fc207ccf44f6628b1caf197a9959b41f
 +      });
 +    },
    });
-@@ -439,2 +445,6 @@ export function createMethods(
+ 
+   /** Called only once every method exists; the conversation methods are built before the others. */
+@@ -547,6 +552,10 @@ export function createMethods(
+     prepareAgentTriggerConversationResultErasure:
+       agentTriggerDeliveryMethods.prepareAgentTriggerConversationResultErasure,
      deleteAgentQueuedTurns: async (user, conversations) => {
 +      await taskCallbackMethods.deleteTaskCallbacks(
 +        user,
 +        conversations.map((c) => c.conversationId),
 +      );
        /** Queued-turn ownership is ObjectId-backed. Conversation methods also
-@@ -617,2 +627,3 @@ export function createMethods(
+        * support synthetic/non-ObjectId owners in embedded integrations and
+        * tests; those owners cannot have queued-turn rows to retire. */
+@@ -751,6 +760,7 @@ export function createMethods(
+     }),
+     ...agentTriggerDeliveryMethods,
      ...agentQueuedTurnMethods,
 +    ...taskCallbackMethods,
      ...createScheduleMethods(mongoose),
+     /* Tier 5 */
+     ...agentMethods,
 diff --git a/packages/data-schemas/src/methods/taskCallback.ts b/packages/data-schemas/src/methods/taskCallback.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7c3adcc969161a65711d86958a644804997268d2
+index 0000000000000000000000000000000000000000..250202c8222c6b12864208924d7acaf31efe49a1
 --- /dev/null
 +++ b/packages/data-schemas/src/methods/taskCallback.ts
 @@ -0,0 +1,169 @@
@@ -3013,7 +3263,7 @@ index 0000000000000000000000000000000000000000..7c3adcc969161a65711d86958a644804
 +              expiresAt: { $gt: now },
 +            },
 +            { $set: { resultDigest: digest, result, acceptedAt: now, pending: true } },
-+            { new: true },
++            { returnDocument: 'after' },
 +          )
 +          .lean();
 +        const current = record ?? (await model.findOne({ hash }).lean());
@@ -3065,35 +3315,53 @@ index 0000000000000000000000000000000000000000..7c3adcc969161a65711d86958a644804
 +
 +export type TaskCallbackMethods = ReturnType<typeof createTaskCallbackMethods>;
 diff --git a/packages/data-schemas/src/methods/triggerDelivery.ts b/packages/data-schemas/src/methods/triggerDelivery.ts
-index 0f8b9c902d0ffe64d736eb221bb17d5c2e2a0c16..2805b97a08c142221f250a0eeb6f6e6ae09410e9 100644
+index 474ac51073fa79ce85b68dd05e08f17d036de0a8..01f800881739da045e6d60638567247dadda8123 100644
 --- a/packages/data-schemas/src/methods/triggerDelivery.ts
 +++ b/packages/data-schemas/src/methods/triggerDelivery.ts
-@@ -32,2 +32,3 @@ import {
-   AGENT_TRIGGER_WORKER_CAPABILITY_RESPONSES_RESUME_V1,
+@@ -45,6 +45,7 @@ import {
+   AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V1,
+   AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V2,
+   AGENT_TRIGGER_WORKER_CAPABILITY_FIXED_SCHEDULE_V1,
 +  AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1,
  } from '~/types/triggerDelivery';
-@@ -1198,3 +1199,4 @@ export function createAgentTriggerDeliveryMethods(
-       input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_RESPONSES_V1 &&
--      input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_RESPONSES_RESUME_V1
-+      input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_RESPONSES_RESUME_V1 &&
+ import { tenantPartitionFilter } from '~/models/plugins/tenantIsolation';
+ import { activeExpirationFilter } from '~/utils/retention';
+@@ -1633,7 +1634,8 @@ export function createAgentTriggerDeliveryMethods(
+       input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_RESPONSES_RESUME_V1 &&
+       input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V1 &&
+       input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_SUBSCRIPTION_MANUAL_V2 &&
+-      input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_FIXED_SCHEDULE_V1
++      input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_FIXED_SCHEDULE_V1 &&
 +      input.requiredWorkerCapability !== AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1
      ) {
+       throw new TypeError('Agent trigger delivery requires an unsupported worker capability');
+     }
 diff --git a/packages/data-schemas/src/models/index.ts b/packages/data-schemas/src/models/index.ts
-index a4be3c5d19e0e351999b5d232e36d5bb0c2b564d..3db6d892f268355b6507bc39d6f98179a0ad0b41 100644
+index f2112874b10f5b8704bc31664c16b61b26e71a40..5768eda58816b33eb9c3094eef7d85673df8b7db 100644
 --- a/packages/data-schemas/src/models/index.ts
 +++ b/packages/data-schemas/src/models/index.ts
-@@ -17,2 +17,3 @@ import { createToolApprovalGrantModel } from './toolApprovalGrant';
+@@ -34,6 +34,7 @@ import { createAgentTriggerDeliveryModel } from './triggerDelivery';
+ import { createAgentEventSubscriptionModel } from './subscription';
+ import { createToolApprovalGrantModel } from './toolApprovalGrant';
  import { createSkillUploadIntentModel } from './skillUploadIntent';
 +import { createTaskCallbackModel } from '../methods/taskCallback';
+ import { createAgentEventConnectionModel } from './connection';
  import { createSubagentContentModel } from './subagentContent';
-@@ -194,2 +195,3 @@ export function createModels(mongoose: typeof import('mongoose')): {
+ import { createChannelIdentityModel } from './channelIdentity';
+@@ -253,6 +254,7 @@ export function createModels(mongoose: typeof import('mongoose')): {
+     AgentTriggerLaneSequence: createAgentTriggerLaneSequenceModel(mongoose),
+     AgentTriggerUserPurge: createAgentTriggerUserPurgeModel(mongoose),
      AgentQueuedTurn: createAgentQueuedTurnModel(mongoose),
 +    TaskCallback: createTaskCallbackModel(mongoose),
      AgentQueuedTurnSequence: createAgentQueuedTurnSequenceModel(mongoose),
+     AgentEventConnection: createAgentEventConnectionModel(mongoose),
+     IntegrationAccount: createIntegrationAccountModel(mongoose),
 diff --git a/packages/data-schemas/src/types/triggerDelivery.ts b/packages/data-schemas/src/types/triggerDelivery.ts
-index 50c8a5f4ded3f94aa6ff72b9feb445acca9e7933..b32acad2d51e160da8f057a5d5b6272e69842c57 100644
+index f342b38f82cc1a3dd38cde182c907d515320b674..169b29b1f8f8dbec3b7dd3a4712c21cd66c592e7 100644
 --- a/packages/data-schemas/src/types/triggerDelivery.ts
 +++ b/packages/data-schemas/src/types/triggerDelivery.ts
-@@ -272 +272,2 @@ export interface AgentTriggerOrderingBlock {
+@@ -348,3 +348,4 @@ export interface AgentTriggerOrderingBlock {
+   leaseUntil?: Date;
+   reason?: 'active_handling';
  }
 +export const AGENT_TRIGGER_WORKER_CAPABILITY_TASK_CALLBACK_V1 = 'task_callback_v1';

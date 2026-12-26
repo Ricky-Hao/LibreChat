@@ -1,8 +1,8 @@
 # 当前 agents SDK 与构建接线
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
-携带本地集成候选 `4.2.11-ricky.4` 的 tarball、源码差异、来源元数据、锁文件和 Docker 接线。`api` 与 `packages/api` 通过相对 `file:` 路径显式解析同一归档。SDK 源码由 `Ricky-Hao/agents` 维护，MCP 图片的应用接线见 [mcp-images](../mcp-images/README.md)。
+携带本地集成候选 `4.2.41-ricky.1` 的 tarball、源码差异、来源元数据、锁文件和 Docker 接线。`api` 与 `packages/api` 通过相对 `file:` 路径显式解析同一归档。SDK 源码由 `Ricky-Hao/agents` 维护，MCP 图片的应用接线见 [mcp-images](../mcp-images/README.md)。
 
 依赖：无；以固定基线已有模块为前提。
 
@@ -12,14 +12,16 @@
 
 | 项目 | 固定来源 |
 | --- | --- |
-| SDK 上游 v4.2.11 | `690865f925800990bc8941e15fe93741b3cbd626` |
-| SDK 维护提交 | `063ba6fafb7e65dc86b03d1bc1c10a6eecb65a59` |
-| SDK 完整重放 tree | `e36a7359e8b734726f35bf9c2b0b1fe22b03e778` |
-| 本地 SDK 构建源码提交与 tree | `97fd75902c8d077b1931a35f001d1b12dddc76fe` / `bcdea6c61964bae217d66cfa59c06068c452d536` |
-| `librechat-agents-4.2.11-ricky.4.tgz` SHA-256 | `253f44a18a1ec1655a96f811ed71f50abea10491d26a8a3b21e06fa25fcd2666` |
-| SDK 源码 patch SHA-256 | `88e17b29f554e43262eeb293151480bfc1cb102bd6ddefb701ce32f65f99732e` |
+| SDK 上游 v4.2.41 | `dd01492f02674e7b9bf8f7e8491f9caa7edc8ac5` |
+| SDK 维护提交 | `205c1ec3c4a385a4f016c4c40fe618e064c75dfb` |
+| SDK 完整重放 tree | `791f832f0263f8a1d561448be2935ea95ed399d3` |
+| 本地 SDK 构建源码提交与 tree | `e34208977e65da35ab9203c47bbed5c13952f761` / `a4ad28bf2e1d79a61d0fe57e62472b5d1167281e` |
+| `librechat-agents-4.2.41-ricky.1.tgz` SHA-256 | `04c1018f806db146d3b7f2306b44f9d45b3093ebdf038462e98253f72d894c90` |
+| SDK 源码 patch SHA-256 | `95ac16b867a429147d6b0931bac70e2732e3b58b708473b51793ea3c286e920a` |
 
-SDK 维护仓 `tools/release.py` 完整重放补丁后生成本地 `release/v4.2.11-ricky.4`，以 Node 24.22.1、npm 11.13.0 从干净源码构建。构建树省略重放时存在的上游 GitHub workflows。当前部署使用 `4.2.11-ricky.3`，来自 SDK `cbc6dc91568a3e7288117627215dffc5cbd7ae0d`。应用 checkout 的 `vendor/README.md` 保存重建命令和历史来源。
+SDK 维护仓 `tools/release.py` 完整重放补丁后生成本地 `release/v4.2.41-ricky.1`，以 Node 24.22.1、npm 11.13.0 从干净源码构建。构建树省略重放时存在的上游 GitHub workflows。前版补丁 `061e22fef89260befa39f0e813f0b7e9f65ee846` 使用 `4.2.11-ricky.4`。应用 checkout 的 `vendor/README.md` 保存重建命令和历史来源。
+
+上游 `81c2dac32765608852280f2b2c722fb1bd8b7759` 已在 outcome 夹具中使用 SDK 的 StepTypes。本组继续检查真实聚合结果，移除重复夹具改动。
 
 旧消费接线及后续修正的 LibreChat 来源如下。
 

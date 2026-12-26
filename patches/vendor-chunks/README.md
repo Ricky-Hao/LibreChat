@@ -1,6 +1,6 @@
 # 与 checkout 路径无关的 vendor chunk
 
-状态：`upstream`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`upstream`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 采用固定基线已有的上游包名分类和 Windows 分隔符规范化，避免 checkout 名称误命中 vendor group。
 
@@ -21,6 +21,8 @@
 替代回归入口为 `e2e/specs/mock/scenarios/vendor-chunk-paths.spec.ts`：两项 config probe 分别验证 checkout 名不影响分类，以及反斜线路径和嵌套依赖分类。合同使用实际 Playwright discovery 和执行。#15907 已被替代，#17567 已完成。
 
 ## 维护与验证
+
+v0.9.0-rc1 将 `vendor-chunk-paths.spec.ts` 纳入 `e2e/setup/tooling.ts` 的 baseline 组。使用 `playwright.config.tooling.ts` 执行三个真实生产配置探针，普通 mock 配置已排除该文件。
 
 先读当前调用方和 [行为映射](../../docs/status.md)，再按 [维护步骤](../../docs/maintenance.md) 适配。改动跨组共享文件时，保留其他组的 hunks 和依赖，不用整文件覆盖上游。
 仅在所选基线包含等价替代并补齐证据后改为 `upstream`/`replaced`；部分替代只移除被覆盖的责任。

@@ -1,6 +1,6 @@
 # 可见会话优先加载
 
-状态：`local`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`local`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 在 useAppStartup 的 speech/model catalogs 前启动可见会话查询，沿用原 enabled 条件，不增加第二次查询。
 

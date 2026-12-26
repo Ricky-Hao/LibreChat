@@ -6,11 +6,15 @@
       "cwd": "packages/chat",
       "requires": [
         "packages/chat/package.json",
-        "packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx"
+        "packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx",
+        "packages/chat/src/react/messages/__tests__/navigationScrolling.spec.tsx",
+        "packages/chat/src/components/messages/__tests__/ScrollButton.spec.tsx"
       ],
       "runner": "jest",
       "files": [
-        "packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx"
+        "packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx",
+        "packages/chat/src/react/messages/__tests__/navigationScrolling.spec.tsx",
+        "packages/chat/src/components/messages/__tests__/ScrollButton.spec.tsx"
       ]
     },
     {
@@ -28,17 +32,19 @@
       ]
     },
     {
-      "name": "client tsc --noEmit",
+      "name": "client typecheck",
       "tier": "types",
       "cwd": "client",
       "requires": [
-        "client/tsconfig.json"
+        "client/tsconfig.json",
+        "client/package.json",
+        "scripts/typecheck.mts"
       ],
       "runner": "command",
       "command": [
-        "node",
-        "../node_modules/typescript/bin/tsc",
-        "--noEmit"
+        "npm",
+        "run",
+        "typecheck"
       ]
     },
     {
@@ -56,7 +62,7 @@
         "static-checks",
         "--",
         "--against",
-        "d4e85d2205c78413ee27d631d7e3b7313556f21d"
+        "94707095c46a8b656f3a0e37ea8829fc5dbababe"
       ]
     }
   ]

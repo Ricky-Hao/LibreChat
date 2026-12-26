@@ -1,10 +1,10 @@
 diff --git a/api/server/routes/__tests__/config.spec.js b/api/server/routes/__tests__/config.spec.js
-index 532a2ce841d38a7015bb1dcb5001b7d481dd258c..7358f2eaed3ef6e706a780ba2e09dcacb3eb0205 100644
+index 7f4cfff6110200e178777792d014b1739f64dd99..f590dd06b8b8d1788b2c5bb770d3e4724d922c25 100644
 --- a/api/server/routes/__tests__/config.spec.js
 +++ b/api/server/routes/__tests__/config.spec.js
-@@ -126,6 +126,19 @@ afterEach(() => {
- 
- describe('GET /api/config', () => {
+@@ -143,6 +143,19 @@ describe('GET /api/config', () => {
+     expect(clustered.headers['cache-control']).toBe('private, no-store');
+   });
    describe('unauthenticated (no req.user)', () => {
 +    it('does not expose resumable streams config to anonymous callers', async () => {
 +      mockGetAppConfig.mockResolvedValue({
@@ -22,7 +22,7 @@ index 532a2ce841d38a7015bb1dcb5001b7d481dd258c..7358f2eaed3ef6e706a780ba2e09dcac
      it('should resolve the __base__ overrides without runtime augmentation when no tenant context', async () => {
        mockGetAppConfig.mockResolvedValue(baseAppConfig);
        mockGetTenantId.mockReturnValue(undefined);
-@@ -466,6 +479,26 @@ describe('GET /api/config', () => {
+@@ -484,6 +497,26 @@ describe('GET /api/config', () => {
        expect(anonymous.body).not.toHaveProperty('ragEnabled');
      });
  
@@ -50,58 +50,68 @@ index 532a2ce841d38a7015bb1dcb5001b7d481dd258c..7358f2eaed3ef6e706a780ba2e09dcac
        mockGetAppConfig.mockResolvedValue({
          ...baseAppConfig,
 diff --git a/api/server/routes/config.js b/api/server/routes/config.js
-index 3827b06599f785be303244826c4efb092fe977a9..d9884103201ce16995e67c7e718589f2b19025e8 100644
+index 90df239d3bfd0e6033221ae9a2b4f8331bd54b6a..cc5963ffda53ff5427aea001583ed531b4f14972 100644
 --- a/api/server/routes/config.js
 +++ b/api/server/routes/config.js
-@@ -8,6 +8,7 @@ const {
-   isLangfuseFanoutEnabled,
+@@ -10,6 +10,7 @@ const {
    getBalanceConfig,
    getCloudFrontConfig,
+   getArchiveFileKeys,
 +  getResumableStreamsConfig,
    getAppConfigOptionsFromUser,
    resolveBuildInfo,
    resolveTitleTiming,
-@@ -322,6 +323,7 @@ router.get('/', async function (req, res) {
-       socialLogins: appConfig?.registration?.socialLogins ?? defaultSocialLogins,
+@@ -348,6 +349,7 @@ router.get('/', async function (req, res) {
        projects: appConfig?.projects,
        interface: withSafePolicyLinks(appConfig?.interfaceConfig),
+       ...getUrlPromptCapabilities(appConfig?.interfaceConfig),
 +      resumableStreams: getResumableStreamsConfig(appConfig),
        titleGenerationTiming: resolveTitleTiming({
          appConfig,
          endpoint: EModelEndpoint.agents,
 diff --git a/client/src/Providers/ChatHostContext.tsx b/client/src/Providers/ChatHostContext.tsx
-index 310e953507294be490faa33da7eabf7580bbf441..70ed1c65ee43530fd9eefadc0ed1b0b3789c497d 100644
+index 5186cd20fcb96f91560d67ab6547cd281a049260..90968a194eb6b7fa308230c9abf525ab62f33c95 100644
 --- a/client/src/Providers/ChatHostContext.tsx
 +++ b/client/src/Providers/ChatHostContext.tsx
-@@ -102,6 +102,8 @@ function useMessages(
+@@ -122,7 +122,11 @@ function useMessages(
      {
        enabled: enabled && !!conversationId && conversationId !== Constants.SEARCH,
-       refetchOnMount: refetchMessagesOnMount,
-+      refetchOnWindowFocus: !isStreaming,
-+      refetchOnReconnect: !isStreaming,
+       /** A reader that only follows the query leaves its mount, and the prefetch's mark, alone. */
+-      ...(enabled && { refetchOnMount: refetchMessagesOnMount }),
++      ...(enabled && {
++        refetchOnMount: refetchMessagesOnMount,
++        refetchOnWindowFocus: !isStreaming,
++        refetchOnReconnect: !isStreaming,
++      }),
+       /** One that asks only whether they are loading is told of that and of nothing else. */
+       ...(!reads && { notifyOnChangeProps: statusProps }),
      },
-     { isStreaming },
-   );
 diff --git a/client/src/Providers/__tests__/ChatHostContext.spec.tsx b/client/src/Providers/__tests__/ChatHostContext.spec.tsx
-index a500852c1190e8ece5812c7340147aec47907584..e114c5d1d932fa55cd329f596db61bfecfec9a02 100644
+index 313cdbdb21b2649a074e7b858d08cf97d3ac586b..c0c3a9bc788cb6af4593b1286f120c0c5ef91e24 100644
 --- a/client/src/Providers/__tests__/ChatHostContext.spec.tsx
 +++ b/client/src/Providers/__tests__/ChatHostContext.spec.tsx
-@@ -1,8 +1,13 @@
+@@ -1,7 +1,6 @@
  import React from 'react';
+ import { getDefaultStore } from 'jotai';
  import { MemoryRouter } from 'react-router-dom';
- import { renderHook, waitFor } from '@testing-library/react';
 -import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+ import { act, render, renderHook, waitFor } from '@testing-library/react';
  import { Constants, QueryKeys, dataService } from 'librechat-data-provider';
+ import {
+@@ -9,6 +8,12 @@ import {
+   isSubmittingFamily,
+   useChatSessionMessages,
+ } from '@librechat/chat/react';
 +import {
-+  QueryClient,
 +  focusManager,
 +  onlineManager,
++  QueryClient,
 +  QueryClientProvider,
 +} from '@tanstack/react-query';
  import type { TMessage } from 'librechat-data-provider';
- import { appChatHost } from '../ChatHostContext';
+ import { appChatHost, createMessageCache } from '../ChatHostContext';
  
-@@ -20,13 +25,17 @@ const getMessages = dataService.getMessagesByConvoId as jest.MockedFunction<
+@@ -26,13 +31,17 @@ const getMessages = dataService.getMessagesByConvoId as jest.MockedFunction<
  
  const messages = [{ messageId: 'm-1', conversationId: 'convo-1' }] as TMessage[];
  
@@ -121,15 +131,16 @@ index a500852c1190e8ece5812c7340147aec47907584..e114c5d1d932fa55cd329f596db61bfe
      wrapper,
    });
  }
-@@ -44,9 +53,35 @@ describe('appChatHost.useMessages', () => {
-     await waitFor(() =>
-       expect(result.current).toEqual({ messages, isLoading: false, isFetching: false }),
+@@ -52,6 +61,7 @@ describe('appChatHost.useMessages', () => {
      );
--    expect(getMessages).toHaveBeenCalledWith('convo-1', { toolPreviews: true });
-+    expect(getMessages).toHaveBeenCalledWith('convo-1', {
-+      toolPreviews: true,
+     expect(getMessages).toHaveBeenCalledWith('convo-1', {
+       toolPreviews: true,
 +      lazyAttachments: true,
-+    });
+       signal: expect.any(AbortSignal),
+     });
+   });
+@@ -197,6 +207,29 @@ describe('appChatHost.useMessages', () => {
+     });
    });
  
 +  it.each([false, true])(
@@ -159,35 +170,30 @@ index a500852c1190e8ece5812c7340147aec47907584..e114c5d1d932fa55cd329f596db61bfe
      const queryClient = new QueryClient();
      queryClient.setQueryData([QueryKeys.messages, 'convo-1'], messages);
 diff --git a/client/src/hooks/Chat/contract.ts b/client/src/hooks/Chat/contract.ts
-index 35486df2b6f72a8beb3a32a972c8e46791c3d78f..ad618071542b682c3ace8bca36f037a454d9adf2 100644
+index 93502d0b55b183a6ba9757d4e4da0cb0a3137a03..7e7da8592df96d21dce8f85c6a1002312a64eaf7 100644
 --- a/client/src/hooks/Chat/contract.ts
 +++ b/client/src/hooks/Chat/contract.ts
-@@ -72,6 +72,7 @@ export type ChatConfig = {
-   loaded?: boolean;
-   /** Whether the deployment tracks token balances, refreshed after each turn. */
+@@ -75,6 +75,7 @@ export type ChatConfig = {
    balanceEnabled?: boolean;
+   /** Whether a conversation may open beside the main one; off until the deployment has answered. */
+   sideChat?: boolean;
 +  terminalRecoveryMaxRetries?: number;
  };
  
  /** The signed-in account, as far as the chat reads it. */
 diff --git a/client/src/hooks/SSE/resumable.ts b/client/src/hooks/SSE/resumable.ts
-index f833a68f567d770999c3c1d19ce66d25d95e8eeb..9b82a4e4b6bf22357620f9c2fc351b1c6d65f899 100644
+index 947e833e849ac0c862c4fd6188a8b2f6ca8a80e8..52f733e62fa9c56215d9191baca8eaedb88d6628 100644
 --- a/client/src/hooks/SSE/resumable.ts
 +++ b/client/src/hooks/SSE/resumable.ts
-@@ -1,10 +1,11 @@
+@@ -1,5 +1,6 @@
 -import { useCallback } from 'react';
 +import { useCallback, useRef, useLayoutEffect } from 'react';
- import {
-   documentVisibility,
-   applyActivityLabelPart,
-   offsetActivityPhaseBoundary,
-   findActivityLabelMessageIndex,
- } from '@librechat/chat';
+ import { documentVisibility } from '@librechat/chat';
 +import { DEFAULT_TERMINAL_RECOVERY_MAX_RETRIES } from 'librechat-data-provider';
  import type { ResumableServices, ResumableStreamParams } from '@librechat/chat/react';
- import type { ResumableParts } from '@librechat/chat';
- import {
-@@ -49,6 +50,10 @@ export function useResumableServices({
+ import { useGetUserBalance, fetchStreamStatus } from '~/data-provider';
+ import { useChatTransport } from '~/Providers/ChatTransportContext';
+@@ -26,6 +27,10 @@ export function useResumableServices({
    setStreamId,
  }: ResumableStreamParams): () => ResumableServices {
    const { auth, config } = useChatSettings();
@@ -198,7 +204,7 @@ index f833a68f567d770999c3c1d19ce66d25d95e8eeb..9b82a4e4b6bf22357620f9c2fc351b1c
    const { token, isAuthenticated = false } = auth;
    const transport = useChatTransport();
    const { setMessages, getMessages, setConversation, setIsSubmitting, newConversation } = chat;
-@@ -84,6 +89,7 @@ export function useResumableServices({
+@@ -61,6 +66,7 @@ export function useResumableServices({
      (): ResumableServices => ({
        logger,
        visibility: documentVisibility,
@@ -207,10 +213,10 @@ index f833a68f567d770999c3c1d19ce66d25d95e8eeb..9b82a4e4b6bf22357620f9c2fc351b1c
        cache,
        queue,
 diff --git a/client/src/routes/ChatSettings.tsx b/client/src/routes/ChatSettings.tsx
-index 9553e7a702b27b7f21e784b0c7c0bef58be4621f..998f53ae50735799714072a8b292eb128d3f0054 100644
+index 1b8b057787cddd29c1a33e2f86ea59a4f59a082f..4c3be01e1bae6ab5df81843fce0da4932e9db550 100644
 --- a/client/src/routes/ChatSettings.tsx
 +++ b/client/src/routes/ChatSettings.tsx
-@@ -64,6 +64,7 @@ export default function ChatSettingsProvider({ children }: { children: ReactNode
+@@ -80,6 +80,7 @@ export default function ChatSettingsProvider({ children }: { children: ReactNode
        retentionMode: ui?.retentionMode,
        feedbackEnabled: startupConfig != null && ui?.feedback !== false,
        canRenameRunningChat: supportsConversationTitleOwnership(startupConfig),
@@ -219,10 +225,10 @@ index 9553e7a702b27b7f21e784b0c7c0bef58be4621f..998f53ae50735799714072a8b292eb12
        queuedSendLockTimeoutMs: ui?.queuedSendLockTimeoutMs,
        queuedTurnReconciliationTimeoutMs: ui?.queuedTurnReconciliationTimeoutMs,
 diff --git a/librechat.example.yaml b/librechat.example.yaml
-index 1e6f6a946ec47028c7dfc4334ea2675e6bc8525f..f4cb49621dbbfa7d37b476a43c549012a84b1a73 100644
+index f7cb1a980846abe9140b733a71de807c0a71dc7a..effd1891ab43201ba4821654df0aa4afa064d23f 100644
 --- a/librechat.example.yaml
 +++ b/librechat.example.yaml
-@@ -51,6 +51,11 @@ projects:
+@@ -113,6 +113,11 @@ projects:
  #   outputChars: 512   # characters of each output kept, half from the start and half from the end
  #   argsChars: 512     # characters of serialized arguments kept; JSON stays valid JSON
  
@@ -280,7 +286,7 @@ index b26c533e33da158567d2a40ae363fd0dd62c466a..26c3eff1495b980d8b865adbb327f094
    beforeEach(() => {
      jest.clearAllMocks();
 diff --git a/packages/api/src/app/config.ts b/packages/api/src/app/config.ts
-index c9e68b617bc0ac84959667278991fef4185b865e..5c768b7a0daabdb348f71e662e80b20020b2a1ae 100644
+index d21352d9992d95da608a42ff6ab8ff42441458e9..637d17c4c64762f8216d0444e5a9d9fc4075b752 100644
 --- a/packages/api/src/app/config.ts
 +++ b/packages/api/src/app/config.ts
 @@ -3,10 +3,12 @@ import {
@@ -309,18 +315,6 @@ index c9e68b617bc0ac84959667278991fef4185b865e..5c768b7a0daabdb348f71e662e80b200
  /**
   * Retrieves the balance configuration object
   * */
-diff --git a/packages/chat/src/core/__fixtures__/resumable.ts b/packages/chat/src/core/__fixtures__/resumable.ts
-index e3ce5d129c0e6746f8ae2a2e8bdf79acb7eb016e..9f31b183df091f6d9d745f29554e6d60f52b99f3 100644
---- a/packages/chat/src/core/__fixtures__/resumable.ts
-+++ b/packages/chat/src/core/__fixtures__/resumable.ts
-@@ -160,7 +160,6 @@ export const createHost = (
-       findSteerTarget: jest.fn(() => -1),
-       applyActivityLabel: jest.fn((message) => message),
-       findActivityLabelTarget: jest.fn(() => -1),
--      offsetActivityPhaseBoundary: jest.fn((index, prefix) => index + prefix),
-       applyReasoningLabel: jest.fn((message) => message),
-       findReasoningLabelTarget: jest.fn(() => -1),
-     },
 diff --git a/packages/chat/src/core/__tests__/subscription.spec.ts b/packages/chat/src/core/__tests__/subscription.spec.ts
 index bb64390d6be2ed0f2f760ae8ac725514b13c9674..32f873942b320fce8bb86025aeac8f7d1bbd7188 100644
 --- a/packages/chat/src/core/__tests__/subscription.spec.ts
@@ -432,10 +426,10 @@ index bb64390d6be2ed0f2f760ae8ac725514b13c9674..32f873942b320fce8bb86025aeac8f7d
  });
  
 diff --git a/packages/chat/src/core/__tests__/terminal.spec.ts b/packages/chat/src/core/__tests__/terminal.spec.ts
-index f26401e859166a4c4d9542e8f9e8f264dcde5f56..9894290834ecd3f6a4b39e0897170e3ba78f647d 100644
+index 10f91138208da12d02ee5316eb2126803802f353..34ebcebfd3c66c77cb4032ccded321cc1b2ba8e1 100644
 --- a/packages/chat/src/core/__tests__/terminal.spec.ts
 +++ b/packages/chat/src/core/__tests__/terminal.spec.ts
-@@ -11,6 +11,7 @@ import {
+@@ -12,6 +12,7 @@ import {
    reconcileGenerationLifecycle,
  } from '../resumable';
  import { createHost, createScheduler } from '../__fixtures__/resumable';
@@ -443,7 +437,7 @@ index f26401e859166a4c4d9542e8f9e8f264dcde5f56..9894290834ecd3f6a4b39e0897170e3b
  
  const submission = {
    userMessage: { messageId: 'u-1', conversationId: 'c-1', isCreatedByUser: true } as TMessage,
-@@ -56,7 +57,7 @@ describe('authorizeTerminalTeardown', () => {
+@@ -57,7 +58,7 @@ describe('authorizeTerminalTeardown', () => {
      fetchStatus.mockResolvedValue({ active: true, createdAt: 2000, generationProtocolVersion: 2 });
      await expect(authorizeTerminalTeardown(ctx, 'c-1', 'error')).resolves.toBe(false);
      expect(ctx.sub.controller.signal.aborted).toBe(true);
@@ -452,7 +446,7 @@ index f26401e859166a4c4d9542e8f9e8f264dcde5f56..9894290834ecd3f6a4b39e0897170e3b
      expect(host.subscribe).not.toHaveBeenCalled();
      clock.advance(1);
      expect(host.subscribe).toHaveBeenCalledWith(
-@@ -76,7 +77,9 @@ describe('authorizeTerminalTeardown', () => {
+@@ -77,7 +78,9 @@ describe('authorizeTerminalTeardown', () => {
        'Could not verify FINAL generation status',
        expect.objectContaining({ error: expect.any(StatusReadTimeoutError) }),
      );
@@ -463,26 +457,67 @@ index f26401e859166a4c4d9542e8f9e8f264dcde5f56..9894290834ecd3f6a4b39e0897170e3b
      expect(host.subscribe).toHaveBeenCalledWith(
        expect.objectContaining({ streamId: 'c-1', isResume: true, generationCreatedAt: 2000 }),
      );
-@@ -173,15 +176,39 @@ describe('reconcileGenerationLifecycle', () => {
+@@ -205,37 +208,7 @@ describe('reconcileGenerationLifecycle', () => {
      );
    });
  
--  it('reports an error when history could not be read for a completed run', async () => {
--    const { ctx, fetchStatus, host } = setup();
-+  it('preserves the run until terminal history can be read', async () => {
-+    const { ctx, fetchStatus, host, clock } = setup();
-     (host.cache.fetchMessages as jest.Mock).mockRejectedValue(new Error('offline'));
-     fetchStatus.mockResolvedValue({ active: false, generationProtocolVersion: 2 });
-     await reconcileGenerationLifecycle(ctx, { terminalStatus: 'complete' });
-     expect(host.steers.convertLocalToQueued).not.toHaveBeenCalled();
--    expect(host.pane.publishRunEnd).toHaveBeenCalledWith(
--      expect.objectContaining({ outcome: 'error' }),
--    );
-+    expect(host.pane.publishRunEnd).not.toHaveBeenCalled();
-+    expect(host.pane.setIsSubmitting).not.toHaveBeenCalledWith(false);
-+    clock.advance(getReconnectDelay(1));
-+    expect(host.subscribe).toHaveBeenCalledTimes(1);
-+  });
+-  it('reports an error after exhausting history retries for a completed run', async () => {
+-    jest.useFakeTimers();
+-    try {
+-      const { ctx, clock, fetchStatus, host } = setup();
+-      const fetchMessages = jest.mocked(host.cache.fetchMessages);
+-      fetchMessages.mockRejectedValue(new Error('offline'));
+-      fetchStatus.mockResolvedValue({ active: false, generationProtocolVersion: 2 });
+-
+-      const reconciled = reconcileGenerationLifecycle(ctx, { terminalStatus: 'complete' });
+-      await jest.advanceTimersByTimeAsync(0);
+-      expect(fetchMessages).toHaveBeenCalledTimes(1);
+-
+-      clock.advance(30_000);
+-      await jest.advanceTimersByTimeAsync(0);
+-      expect(fetchMessages).toHaveBeenCalledTimes(2);
+-      expect(host.pane.publishRunEnd).not.toHaveBeenCalled();
+-
+-      clock.advance(30_000);
+-      await reconciled;
+-      expect(fetchMessages).toHaveBeenCalledTimes(3);
+-      expect(clock.pending()).toBe(0);
+-      expect(host.steers.convertLocalToQueued).not.toHaveBeenCalled();
+-      expect(host.pane.publishRunEnd).toHaveBeenCalledWith(
+-        expect.objectContaining({ outcome: 'error' }),
+-      );
+-    } finally {
+-      jest.useRealTimers();
+-    }
+-  });
+-
+-  it.each([401, 403, 404])('settles at once when the history read answers %s', async (status) => {
++  it.each([404])('settles at once when the history read answers %s', async (status) => {
+     const { ctx, clock, fetchStatus, host } = setup();
+     const fetchMessages = jest.mocked(host.cache.fetchMessages);
+     fetchMessages.mockRejectedValue(Object.assign(new Error('refused'), { response: { status } }));
+@@ -249,6 +222,48 @@ describe('reconcileGenerationLifecycle', () => {
+     );
+   });
+ 
++  it.each([0, 401, 403])(
++    'preserves the run when terminal history is unavailable (%s)',
++    async (status) => {
++      const { ctx, fetchStatus, host, clock } = setup();
++      jest
++        .mocked(host.cache.fetchMessages)
++        .mockRejectedValue(Object.assign(new Error('unavailable'), { response: { status } }));
++      fetchStatus.mockResolvedValue({ active: false, generationProtocolVersion: 2 });
++      await reconcileGenerationLifecycle(ctx, { terminalStatus: 'complete' });
++      expect(host.cache.fetchMessages).toHaveBeenCalledTimes(1);
++      expect(clock.pending()).toBe(1);
++      expect(host.steers.convertLocalToQueued).not.toHaveBeenCalled();
++      expect(host.pane.publishRunEnd).not.toHaveBeenCalled();
++      expect(host.pane.setIsSubmitting).not.toHaveBeenCalledWith(false);
++      clock.advance(getReconnectDelay(1));
++      expect(host.subscribe).toHaveBeenCalledTimes(1);
++    },
++  );
 +
 +  it('pauses terminal retries at the configured budget without clearing accepted work', async () => {
 +    const { ctx, fetchStatus, host, run, clock } = setup();
@@ -505,9 +540,11 @@ index f26401e859166a4c4d9542e8f9e8f264dcde5f56..9894290834ecd3f6a4b39e0897170e3b
 +    await reconcileGenerationLifecycle(ctx, { terminalStatus: 'complete' });
 +    expect(host.cache.fetchMessages).not.toHaveBeenCalled();
 +    expect(host.pane.publishRunEnd).not.toHaveBeenCalled();
-   });
- 
++  });
++
    it('ignores a frame for a different epoch', async () => {
+     const { ctx, host } = setup();
+     await reconcileGenerationLifecycle(ctx, { generationCreatedAt: 1, terminalStatus: 'error' });
 diff --git a/packages/chat/src/core/__tests__/transport.spec.ts b/packages/chat/src/core/__tests__/transport.spec.ts
 index 28ea0cffeab17b778782b4cde675eb42b5a726a9..76d5aefc7a718b33fd6d023efd505724ec5b5265 100644
 --- a/packages/chat/src/core/__tests__/transport.spec.ts
@@ -579,46 +616,27 @@ index 622b19c817a21a0fc3509d2709f152020cf8288d..157b4cd420ca933251f76effde4a110c
      streamId;
    run.bindPrefixState(generationId);
 diff --git a/packages/chat/src/core/resumable/ceiling.ts b/packages/chat/src/core/resumable/ceiling.ts
-index 94cbde19d71574ba22445797198a8cedd399a48a..4b993fe5af96bf88dd899265a11efacab416485a 100644
+index 8b9ba69b1a37854221e076359db1ee3256caa17d..032e1fa38ba01a27d2ffc5866382e72eedbf2f24 100644
 --- a/packages/chat/src/core/resumable/ceiling.ts
 +++ b/packages/chat/src/core/resumable/ceiling.ts
-@@ -4,12 +4,14 @@ import type { TerminalContext } from './terminal';
- import {
+@@ -4,6 +4,7 @@ import {
    restoreLiveStatus,
    handoffToReplacement,
+   settleOptimisticConversation,
 +  clearAttachedDrainAfterAbort,
-+  retryFencedTerminalAttachment,
    clearPendingApprovalForTerminal,
    clearAttachedGenerationCreatedAt,
  } from './terminal';
- import { GENERATION_PROTOCOL_VERSION, supportsGenerationProtocolV2 } from '../protocol';
-+import { getRecoverySteerId, toStartGenerationError } from './start';
- import { completedResponseMessageId } from './messages';
--import { getRecoverySteerId } from './start';
- 
- /**
-  * The connection failed past the last retry. The transport gave up, not necessarily the
-@@ -106,6 +108,8 @@ export async function settleAfterRetryCeiling(ctx: TerminalContext): Promise<voi
-     }
-     if (Array.isArray(fetched)) {
-       persistedMessages = fetched;
-+      host.messages.set(fetched);
-+      run.terminalRecoveryAttempt = 0;
-     }
-   } catch (error) {
-     if (!sub.isCurrent()) {
-@@ -115,6 +119,10 @@ export async function settleAfterRetryCeiling(ctx: TerminalContext): Promise<voi
-       conversationId: recoveryConvoId,
-       error,
-     });
-+    if (toStartGenerationError(error)?.response?.status !== 404 || status.active !== false) {
-+      retryFencedTerminalAttachment(ctx, 'disconnected terminal history unavailable');
-+      return;
-+    }
-   }
- 
-   const authoritativeValues = [
-@@ -174,6 +182,9 @@ export async function settleAfterRetryCeiling(ctx: TerminalContext): Promise<voi
+@@ -97,8 +98,6 @@ export async function settleAfterRetryCeiling(ctx: TerminalContext): Promise<voi
+   run.cancelSteerRetryFrames();
+   const history = await readTerminalHistory(ctx, recoveryConvoId, {
+     fallback: true,
+-    retry: status.status === 'complete' || status.terminalOutcome?.status === 'complete',
+-    epoch: status.createdAt ?? status.terminalOutcome?.createdAt ?? generationCreatedAt,
+   });
+   if (history.deferred || !sub.isCurrent()) return;
+   const persistedMessages = history.messages;
+@@ -163,6 +162,9 @@ export async function settleAfterRetryCeiling(ctx: TerminalContext): Promise<voi
            status?.resumeState?.responseMessageId ?? sub.submission.initialResponse?.messageId,
          )
        : undefined;
@@ -629,7 +647,7 @@ index 94cbde19d71574ba22445797198a8cedd399a48a..4b993fe5af96bf88dd899265a11efaca
      conversationId: recoveryConvoId,
      outcome: recoveryOutcome,
 diff --git a/packages/chat/src/core/resumable/failure.ts b/packages/chat/src/core/resumable/failure.ts
-index c423df933d2cbac74a3ddb6300bc0274384bc528..9478ccdb41e8b9045b13c7dc8124a76682262023 100644
+index b5f9ab19d0b1f51da3281887e61407bb74cf6faf..1d6dd688dc3eace9ecbb7e0b96e1f85008ff8720 100644
 --- a/packages/chat/src/core/resumable/failure.ts
 +++ b/packages/chat/src/core/resumable/failure.ts
 @@ -2,13 +2,13 @@ import { ErrorTypes, ViolationTypes } from 'librechat-data-provider';
@@ -645,9 +663,9 @@ index c423df933d2cbac74a3ddb6300bc0274384bc528..9478ccdb41e8b9045b13c7dc8124a766
  import { MAX_RETRIES, getReconnectDelay, getRecoverySteerId } from './start';
 +import { reconcileGenerationLifecycle } from './reconcile';
  import { settleAfterRetryCeiling } from './ceiling';
+ import { restoreReleasedSource } from './steers';
  import { recoverMissingStream } from './missing';
- 
-@@ -153,14 +153,9 @@ export async function handleTransportFailure(
+@@ -152,14 +152,9 @@ export async function handleTransportFailure(
  
    host.pane.refreshBalance();
  
@@ -666,10 +684,10 @@ index c423df933d2cbac74a3ddb6300bc0274384bc528..9478ccdb41e8b9045b13c7dc8124a766
  
    // 404 → job completed & was cleaned up; messages are persisted in DB.
 diff --git a/packages/chat/src/core/resumable/frames.ts b/packages/chat/src/core/resumable/frames.ts
-index b83928a2223dfb462423337cf4f3571dbbcbcc1b..df8eb6cf9f07d786f18c2cf36ee56e79347b4dec 100644
+index 5c05de9b549e65773516dccd444f5c0af2c80d57..5823fa89a25a4e3edeba54d664d649c3a2e2ca15 100644
 --- a/packages/chat/src/core/resumable/frames.ts
 +++ b/packages/chat/src/core/resumable/frames.ts
-@@ -51,6 +51,7 @@ async function handleFinal(ctx: StreamContext, data: ChatFinalFrame): Promise<vo
+@@ -52,6 +52,7 @@ async function handleFinal(ctx: StreamContext, data: ChatFinalFrame): Promise<vo
    run.cancelSteerRetryFrames();
    run.clearReconnectTimeout();
    run.reconnectAttempt = 0;
@@ -677,11 +695,130 @@ index b83928a2223dfb462423337cf4f3571dbbcbcc1b..df8eb6cf9f07d786f18c2cf36ee56e79
    host.logger.log('ResumableSSE', 'Received FINAL event', {
      aborted: data.aborted,
      conversationId: data.conversation?.conversationId,
+diff --git a/packages/chat/src/core/resumable/history.ts b/packages/chat/src/core/resumable/history.ts
+index d2cc14634cef281f9cad62288d8332db4b29aecf..ec808b6e15aac26d48d9224a026aaa7b48de441e 100644
+--- a/packages/chat/src/core/resumable/history.ts
++++ b/packages/chat/src/core/resumable/history.ts
+@@ -1,92 +1,34 @@
+ import type { TMessage } from 'librechat-data-provider';
+ import type { TerminalContext } from './terminal';
+-import { supportsGenerationProtocolV2, GENERATION_PROTOCOL_VERSION } from '../protocol';
+-import { handoffToReplacement } from './terminal';
++import { retryFencedTerminalAttachment } from './terminal';
++import { toStartGenerationError } from './start';
+ 
+-const HISTORY_RETRY_MS = 30_000;
+-const HISTORY_RETRIES = 2;
+-
+-/** The server refused the read, and answers the same way again: only an outage is waited out. */
+-function isRefused(error: unknown): boolean {
+-  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+-  return status === 401 || status === 403 || status === 404;
+-}
+-
+-/** Closing the transport leaves reconciliation alive. Leaving the pane cancels its wait. */
+-function waitForHistoryRetry({ sub }: TerminalContext): Promise<void> {
+-  const {
+-    signal,
+-    run: { scheduler },
+-  } = sub;
+-  return new Promise((resolve) => {
+-    const onAbort = () => {
+-      scheduler.clearTimeout(timer);
+-      resolve();
+-    };
+-    const timer = scheduler.setTimeout(() => {
+-      signal?.removeEventListener('abort', onAbort);
+-      resolve();
+-    }, HISTORY_RETRY_MS);
+-    signal?.addEventListener('abort', onAbort, { once: true });
+-    if (signal?.aborted) {
+-      signal.removeEventListener('abort', onAbort);
+-      onAbort();
+-    }
+-  });
+-}
+-
+-/** Read durable messages under the attachment that owns reconciliation. The terminal receipt
+- * stays local while status is checked again. It cannot replace a live or newer generation. */
++/** A new attachment rechecks status and epoch before reading again. Keep all
++ * terminal failures on the same live budget, including status read failures. */
+ export async function readTerminalHistory(
+   ctx: TerminalContext,
+   conversationId: string,
+-  { fallback, retry, epoch }: { fallback?: boolean; retry: boolean; epoch?: number },
++  { fallback }: { fallback?: boolean } = {},
+ ): Promise<{ deferred: boolean; messages?: TMessage[] }> {
+   const { sub, host } = ctx;
+-  for (let attempt = 0; attempt <= HISTORY_RETRIES; attempt++) {
++  if (!sub.isCurrent()) return { deferred: true };
++  try {
++    await host.cache.invalidateMessages(conversationId, 'none');
+     if (!sub.isCurrent()) return { deferred: true };
+-    if (attempt > 0) {
+-      await waitForHistoryRetry(ctx);
+-      if (!sub.isCurrent()) return { deferred: true };
+-      try {
+-        const status = await host.fetchStatus(conversationId);
+-        if (!sub.isCurrent()) return { deferred: true };
+-        const reportedEpoch = status.createdAt ?? status.terminalOutcome?.createdAt;
+-        const outcome = status.terminalOutcome?.status ?? status.status;
+-        if (
+-          status.active !== false ||
+-          outcome === 'aborted' ||
+-          outcome === 'error' ||
+-          (reportedEpoch != null && reportedEpoch !== epoch) ||
+-          (sub.generationProtocolVersion === GENERATION_PROTOCOL_VERSION &&
+-            !supportsGenerationProtocolV2(status))
+-        ) {
+-          const handedOff = await handoffToReplacement(ctx, conversationId, status);
+-          if (!handedOff && sub.isCurrent()) sub.scheduleReattach(250);
+-          return { deferred: true };
+-        }
+-      } catch {
+-        continue;
+-      }
+-    }
+-
+-    try {
+-      await host.cache.invalidateMessages(conversationId, 'none');
+-      if (!sub.isCurrent()) return { deferred: true };
+-      const messages = await host.cache.fetchMessages(conversationId, fallback);
+-      if (!sub.isCurrent()) return { deferred: true };
+-      if (Array.isArray(messages)) return { deferred: false, messages };
+-    } catch (error) {
+-      if (!sub.isCurrent()) return { deferred: true };
+-      host.logger.warn('ResumableSSE', 'Could not reconcile terminal messages', {
+-        conversationId,
+-        error,
+-      });
+-      if (isRefused(error)) break;
++    const messages = await host.cache.fetchMessages(conversationId, fallback);
++    if (!sub.isCurrent()) return { deferred: true };
++    if (Array.isArray(messages)) {
++      sub.run.terminalRecoveryAttempt = 0;
++      return { deferred: false, messages };
+     }
+-    if (!retry || attempt === HISTORY_RETRIES) break;
+-    // Ignore foreground reconnects while this attachment owns the bounded retry.
+-    sub.finalReceived = true;
++  } catch (error) {
++    if (!sub.isCurrent()) return { deferred: true };
++    host.logger.warn('ResumableSSE', 'Could not reconcile terminal messages', {
++      conversationId,
++      error,
++    });
++    if (toStartGenerationError(error)?.response?.status === 404) return { deferred: false };
+   }
+-  return { deferred: false };
++  retryFencedTerminalAttachment(ctx, 'terminal history unavailable');
++  return { deferred: true };
+ }
 diff --git a/packages/chat/src/core/resumable/host.ts b/packages/chat/src/core/resumable/host.ts
-index 2c51954db0cfa90279499afbddba9cc916543cab..2b225d119fb42dded26fe09a05c10c5c1ec95b5f 100644
+index f841df0fcd29442a5378c73c2d5b9c4d1a75062c..9af1df838083d558309e3e73ee3974278f2c5f08 100644
 --- a/packages/chat/src/core/resumable/host.ts
 +++ b/packages/chat/src/core/resumable/host.ts
-@@ -37,6 +37,8 @@ export interface PageVisibility {
+@@ -34,6 +34,8 @@ export interface PageVisibility {
    isVisible: () => boolean;
    /** Calls `listener` on every visibility change; returns the unsubscribe. */
    subscribe: (listener: () => void) => () => void;
@@ -690,7 +827,7 @@ index 2c51954db0cfa90279499afbddba9cc916543cab..2b225d119fb42dded26fe09a05c10c5c
  }
  
  /** The document's own visibility. */
-@@ -46,6 +48,10 @@ export const documentVisibility: PageVisibility = {
+@@ -43,6 +45,10 @@ export const documentVisibility: PageVisibility = {
      document.addEventListener('visibilitychange', listener);
      return () => document.removeEventListener('visibilitychange', listener);
    },
@@ -701,7 +838,7 @@ index 2c51954db0cfa90279499afbddba9cc916543cab..2b225d119fb42dded26fe09a05c10c5c
  };
  
  /** The status route's answer for a conversation's generation. */
-@@ -98,6 +104,8 @@ export interface SubscriptionHost {
+@@ -102,6 +108,8 @@ export interface SubscriptionHost {
    fetchStatus: FetchStreamStatus;
    /** Attaches a fresh subscription to `target`; how a subscription re-attaches itself. */
    subscribe: (target: SubscriptionTarget) => void;
@@ -711,57 +848,29 @@ index 2c51954db0cfa90279499afbddba9cc916543cab..2b225d119fb42dded26fe09a05c10c5c
  
  /** How steers the run never injected are turned into queued follow-ups. */
 diff --git a/packages/chat/src/core/resumable/missing.ts b/packages/chat/src/core/resumable/missing.ts
-index a6ee87261a403b547e547b9306c072a63b064ae8..b07fc24a8c5c057f5b40878364b12035f6b5aa6c 100644
+index 1da619ac258a933365ab0327f76a67a93f605554..2e8bd5054bec888094e1f141c8d058fdebdc653c 100644
 --- a/packages/chat/src/core/resumable/missing.ts
 +++ b/packages/chat/src/core/resumable/missing.ts
-@@ -4,6 +4,8 @@ import type { TerminalContext } from './terminal';
- import {
+@@ -5,6 +5,8 @@ import {
    restoreLiveStatus,
    handoffToReplacement,
+   settleOptimisticConversation,
 +  clearAttachedDrainAfterAbort,
 +  retryFencedTerminalAttachment,
    clearPendingApprovalForTerminal,
    clearAttachedGenerationCreatedAt,
  } from './terminal';
-@@ -40,36 +42,8 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
+@@ -41,8 +43,8 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
+       isInitialNewConversation(sub.submission),
    });
    host.events.clearStepMaps();
-   let persistedMessages: TMessage[] | undefined;
--  if (convoId) {
--    try {
--      await host.cache.invalidateMessages(convoId, 'none');
--      if (!sub.isCurrent()) {
--        return;
--      }
--      // The first stream can finish before CREATED mounts the saved-chat query.
--      const fetched = await host.cache.fetchMessages(convoId, true);
--      if (!sub.isCurrent()) {
--        return;
--      }
--      if (Array.isArray(fetched)) {
--        persistedMessages = fetched;
--      }
--    } catch (error) {
--      if (!sub.isCurrent()) {
--        return;
--      }
--      host.logger.warn('ResumableSSE', 'Could not reconcile persisted messages after 404', {
--        conversationId: convoId,
--        error,
--      });
--    }
--    host.cache.removeStreamStatus(convoId);
--  }
+-  if (convoId) host.cache.removeStreamStatus(convoId);
    const recoveryConvoId = convoId ?? currentStreamId;
--  const reconciledIds = new Set(persistedMessages ? host.steers.appliedIds(persistedMessages) : []);
--  if (persistedMessages) {
--    host.steers.settleApplied(recoveryConvoId, persistedMessages);
--  }
-+  const reconciledIds = new Set<string>();
- 
++
    // The status replay is owner-gated and non-destructive; creating a
    // recovered follow-up consumes its exact source. Prefer these
-@@ -84,7 +58,7 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
+   // authoritative leftovers over guessing from local chips.
+@@ -57,7 +59,7 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
        generationProtocolVersion === GENERATION_PROTOCOL_VERSION &&
        !supportsGenerationProtocolV2(status)
      ) {
@@ -770,7 +879,7 @@ index a6ee87261a403b547e547b9306c072a63b064ae8..b07fc24a8c5c057f5b40878364b12035
        return;
      }
      if (
-@@ -128,6 +102,42 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
+@@ -101,6 +103,10 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
        sub.scheduleReattach(1_000, activeStreamId, status.createdAt);
        return;
      }
@@ -778,42 +887,10 @@ index a6ee87261a403b547e547b9306c072a63b064ae8..b07fc24a8c5c057f5b40878364b12035
 +      retryFencedTerminalAttachment(ctx, 'expired stream status inconclusive');
 +      return;
 +    }
-+    // Read history after terminal status proves the persistence barrier has passed.
-+    if (convoId) {
-+      try {
-+        await host.cache.invalidateMessages(convoId, 'none');
-+        if (!sub.isCurrent()) return;
-+        const fetched = await host.cache.fetchMessages(convoId, true);
-+        if (!sub.isCurrent()) return;
-+        if (Array.isArray(fetched)) {
-+          persistedMessages = fetched;
-+        }
-+      } catch (error) {
-+        if (!sub.isCurrent()) return;
-+        host.logger.warn('ResumableSSE', 'Could not reconcile persisted messages after 404', {
-+          conversationId: convoId,
-+          error,
-+        });
-+        // A first turn stopped before persistence has no history to recover.
-+        if (toStartGenerationError(error)?.response?.status !== 404) {
-+          retryFencedTerminalAttachment(ctx, 'expired stream history unavailable');
-+          return;
-+        }
-+      }
-+      host.cache.removeStreamStatus(convoId);
-+    }
-+    if (persistedMessages) {
-+      host.messages.set(persistedMessages);
-+      run.terminalRecoveryAttempt = 0;
-+      host.steers.settleApplied(recoveryConvoId, persistedMessages);
-+      for (const id of host.steers.appliedIds(persistedMessages)) {
-+        reconciledIds.add(id);
-+      }
-+    }
      confirmedV2Terminal =
        generationProtocolVersion === GENERATION_PROTOCOL_VERSION &&
        supportsGenerationProtocolV2(status);
-@@ -156,6 +166,8 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
+@@ -112,18 +118,18 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
        conversationId: recoveryConvoId,
        error,
      });
@@ -821,19 +898,33 @@ index a6ee87261a403b547e547b9306c072a63b064ae8..b07fc24a8c5c057f5b40878364b12035
 +    return;
    }
  
-   host.cache.removeActiveJob(currentStreamId);
-@@ -194,9 +206,6 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
-     void host.cache.refreshConversationLists();
-     void host.cache.refreshPinnedConversations();
+-  const outcome = status?.terminalOutcome?.status ?? status?.status;
+   const history = convoId
+     ? await readTerminalHistory(ctx, convoId, {
+         fallback: true,
+-        retry: status?.active === false && outcome !== 'aborted' && outcome !== 'error',
+-        epoch: status?.createdAt ?? status?.terminalOutcome?.createdAt ?? generationCreatedAt,
+       })
+     : undefined;
+   if (history?.deferred || !sub.isCurrent()) return;
+   const persistedMessages = history?.messages;
++  if (convoId) host.cache.removeStreamStatus(convoId);
+   const reconciledIds = new Set(persistedMessages ? host.steers.appliedIds(persistedMessages) : []);
+   if (persistedMessages) {
+     host.steers.settleApplied(recoveryConvoId, persistedMessages);
+@@ -155,9 +161,7 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
+   if (!(await settleOptimisticConversation(ctx, recoveryConvoId))) {
+     return;
    }
 -  if (persistedMessages) {
 -    host.messages.set(persistedMessages);
 -  }
++  if (persistedMessages) host.messages.set(persistedMessages);
    sub.retired = true;
    host.pane.setIsSubmitting(false);
    host.pane.setShowStopButton(false);
-@@ -223,6 +232,9 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
-   const detached = host.pane.resolveDetachedEnd(recoveryConvoId, persistedMessages);
+@@ -187,6 +191,9 @@ export async function recoverMissingStream(ctx: TerminalContext): Promise<void>
+       : { resolvable: true, end: null };
    const detachedResolvable = detached.resolvable;
    const detachedEnd = detached.end;
 +  if (persistedMessages == null) {
@@ -843,7 +934,7 @@ index a6ee87261a403b547e547b9306c072a63b064ae8..b07fc24a8c5c057f5b40878364b12035
      {
        conversationId: recoveryConvoId,
 diff --git a/packages/chat/src/core/resumable/mount.ts b/packages/chat/src/core/resumable/mount.ts
-index 06b4f5736a44f8a1eab00ce4d5223b74af26c607..b9fecedba6574fb010270640948ef668e3c7d60d 100644
+index 7a7ecaa308a66f120336a15ea3b9ae061507ebde..91b14188222a86f959b2c1587cb8f004ef1fd67c 100644
 --- a/packages/chat/src/core/resumable/mount.ts
 +++ b/packages/chat/src/core/resumable/mount.ts
 @@ -15,6 +15,7 @@ import { settleStart } from './settled';
@@ -855,10 +946,10 @@ index 06b4f5736a44f8a1eab00ce4d5223b74af26c607..b9fecedba6574fb010270640948ef668
    // Clear reconnect timeout if submission is cleared
    run.clearReconnectTimeout();
 diff --git a/packages/chat/src/core/resumable/reconcile.ts b/packages/chat/src/core/resumable/reconcile.ts
-index 2b85bc4f79e7048af30dd4d32618855048d033a1..721fd92e10cc017f4a26526dfd0f6a30dc56ccd2 100644
+index 9a9b9f14452afd54bd41f174052f0bdc6494609e..57d6de69bd9eebe98ee1cecf1b9f339f667ccb79 100644
 --- a/packages/chat/src/core/resumable/reconcile.ts
 +++ b/packages/chat/src/core/resumable/reconcile.ts
-@@ -4,12 +4,14 @@ import type { StreamStatusResponse } from './host';
+@@ -4,6 +4,8 @@ import type { StreamStatusResponse } from './host';
  import type { TerminalContext } from './terminal';
  import {
    handoffToReplacement,
@@ -867,14 +958,7 @@ index 2b85bc4f79e7048af30dd4d32618855048d033a1..721fd92e10cc017f4a26526dfd0f6a30
    clearAttachedGenerationCreatedAt,
    clearPendingApprovalForTerminal,
  } from './terminal';
- import { completedResponseMessageId, isInitialNewConversation } from './messages';
-+import { getRecoverySteerId, toStartGenerationError } from './start';
- import { supportsGenerationProtocolV2 } from '../protocol';
--import { getRecoverySteerId } from './start';
- 
- /** A synthesized lifecycle frame: the run ended without an ordinary final payload. */
- export type LifecycleFrame = Pick<
-@@ -44,33 +46,34 @@ export async function reconcileGenerationLifecycle(
+@@ -46,32 +48,35 @@ export async function reconcileGenerationLifecycle(
      return;
    }
  
@@ -914,38 +998,18 @@ index 2b85bc4f79e7048af30dd4d32618855048d033a1..721fd92e10cc017f4a26526dfd0f6a30
 -  run.reconnectAttempt = Math.max(run.reconnectAttempt, 1);
 -  sub.close();
    host.events.clearStepMaps();
-   let persistedMessages: TMessage[] | undefined;
-   try {
--    /** Force a fetch through the already-registered messages query and
--     *  use its returned value. Merely awaiting invalidateQueries and
--     *  reading the cache can mistake stale pre-run history for a
--     *  successful reconciliation because React Query normally swallows
--     *  refetch errors. */
-+    // Fetch persistence directly; a cache-only query may have no fetching observer.
-     await host.cache.invalidateMessages(reconciliationConvoId, 'none');
-     if (!sub.isCurrent()) {
-       return;
-@@ -81,6 +84,8 @@ export async function reconcileGenerationLifecycle(
-     }
-     if (Array.isArray(fetched)) {
-       persistedMessages = fetched;
-+      host.messages.set(fetched);
-+      run.terminalRecoveryAttempt = 0;
-     }
-   } catch (error) {
-     if (!sub.isCurrent()) {
-@@ -90,6 +95,10 @@ export async function reconcileGenerationLifecycle(
-       conversationId: reconciliationConvoId,
-       error,
-     });
-+    if (toStartGenerationError(error)?.response?.status !== 404) {
-+      retryFencedTerminalAttachment(ctx, 'terminal history unavailable');
-+      return;
-+    }
-   }
+-  const history = await readTerminalHistory(ctx, reconciliationConvoId, {
+-    retry: event.terminalStatus === 'complete',
+-    epoch: event.generationCreatedAt ?? generationCreatedAt,
+-  });
++  const history = await readTerminalHistory(ctx, reconciliationConvoId);
+   if (history.deferred || !sub.isCurrent()) return;
+   const persistedMessages = history.messages;
++  if (persistedMessages) host.messages.set(persistedMessages);
    try {
      await host.cache.refreshConversation(reconciliationConvoId);
-@@ -114,51 +123,6 @@ export async function reconcileGenerationLifecycle(
+     if (!sub.isCurrent()) {
+@@ -95,51 +100,6 @@ export async function reconcileGenerationLifecycle(
      });
    }
  
@@ -994,10 +1058,10 @@ index 2b85bc4f79e7048af30dd4d32618855048d033a1..721fd92e10cc017f4a26526dfd0f6a30
 -    return;
 -  }
 -
-   const authoritativeValues = [
-     ...(persistedMessages ?? []),
-     ...(status?.resumeState?.aggregatedContent ?? status?.aggregatedContent ?? []),
-@@ -206,15 +170,12 @@ export async function reconcileGenerationLifecycle(
+   settleStoredSteers(host.steers, reconciliationConvoId, {
+     messages: persistedMessages,
+     status,
+@@ -161,15 +121,12 @@ export async function reconcileGenerationLifecycle(
    });
    host.pane.setIsSubmitting(false);
    host.pane.setShowStopButton(false);
@@ -1016,7 +1080,7 @@ index 2b85bc4f79e7048af30dd4d32618855048d033a1..721fd92e10cc017f4a26526dfd0f6a30
    let reconciliationOutcome: 'completed' | 'aborted' | 'error' = 'aborted';
    if (event.terminalStatus === 'complete') {
 diff --git a/packages/chat/src/core/resumable/run.ts b/packages/chat/src/core/resumable/run.ts
-index cca3327408f47d2cb6841a153846132e0be56b74..416c81a59cdfdb432e87f5042e829d1bce396c49 100644
+index e4faf0ba3a839bea8b334c46faa1c335a7bf9dfd..fed49f908f849a7a2a09702f6030b898bfaad053 100644
 --- a/packages/chat/src/core/resumable/run.ts
 +++ b/packages/chat/src/core/resumable/run.ts
 @@ -37,6 +37,8 @@ export class ResumableRun {
@@ -1029,7 +1093,7 @@ index cca3327408f47d2cb6841a153846132e0be56b74..416c81a59cdfdb432e87f5042e829d1b
    /** The submission this pane serves; a subscription whose submission is no longer this one is
     *  stale. */
 diff --git a/packages/chat/src/core/resumable/subscription.ts b/packages/chat/src/core/resumable/subscription.ts
-index 85f71e9fdb7f67a6cd85c506410c8f2c6662440d..a22428d95a9e55a2e85a0063079b957bc72f020f 100644
+index 1445a17707ba55fd3e074a1967507a546aa3b8ce..77e5793930717a1a1ebe05a382287485acb96cd9 100644
 --- a/packages/chat/src/core/resumable/subscription.ts
 +++ b/packages/chat/src/core/resumable/subscription.ts
 @@ -50,7 +50,7 @@ export class ResumableSubscription {
@@ -1041,7 +1105,7 @@ index 85f71e9fdb7f67a6cd85c506410c8f2c6662440d..a22428d95a9e55a2e85a0063079b957b
  
    constructor(
      readonly run: ResumableRun,
-@@ -190,15 +190,12 @@ export class ResumableSubscription {
+@@ -184,15 +184,12 @@ export class ResumableSubscription {
       *  supersedes it rather than waiting the delay out; its callback finds a superseded
       *  subscription and does nothing. */
      this.run.clearReconnectTimeout();
@@ -1058,7 +1122,7 @@ index 85f71e9fdb7f67a6cd85c506410c8f2c6662440d..a22428d95a9e55a2e85a0063079b957b
    /**
     * A suspended page can lose its stream without the transport ever reporting it. When a
     * mobile browser freezes the tab, an intermediary closes the response body underneath it,
-@@ -207,69 +204,33 @@ export class ResumableSubscription {
+@@ -201,69 +198,33 @@ export class ResumableSubscription {
     * conversation while the pane stays mounted, which is why the response the run finished
     * writing only appears after a reload.
     *
@@ -1148,23 +1212,25 @@ index 85f71e9fdb7f67a6cd85c506410c8f2c6662440d..a22428d95a9e55a2e85a0063079b957b
    }
  }
 diff --git a/packages/chat/src/core/resumable/terminal.ts b/packages/chat/src/core/resumable/terminal.ts
-index 78a706ce3dfd5bb32d18045939a48766604cca76..1efaead8d7ec36c7cae49fa259319b48c7fe98ef 100644
+index b644d6c6b1401337b4d40f6a1471eacdcd06b73e..f1c846a011df5eec8504dbfa359ea0435c168aa8 100644
 --- a/packages/chat/src/core/resumable/terminal.ts
 +++ b/packages/chat/src/core/resumable/terminal.ts
-@@ -1,10 +1,11 @@
+@@ -1,4 +1,4 @@
 -import { Constants } from 'librechat-data-provider';
 +import { Constants, DEFAULT_TERMINAL_RECOVERY_MAX_RETRIES } from 'librechat-data-provider';
  import type { Agents, TPendingSteer } from 'librechat-data-provider';
  import type { ResumableHost, StreamStatusResponse } from './host';
  import type { GenerationProtocolVersion } from '../protocol';
- import type { ResumableSubscription } from './subscription';
+@@ -6,7 +6,7 @@ import type { ResumableSubscription } from './subscription';
  import type { ResponsePatcher } from './patches';
  import { GENERATION_PROTOCOL_VERSION, supportsGenerationProtocolV2 } from '../protocol';
-+import { getReconnectDelay } from './start';
+ import { hasConcreteConversationId, keepLocalCodeApprovalMode } from './messages';
+-import { toStartGenerationError } from './start';
++import { toStartGenerationError, getReconnectDelay } from './start';
  
  /** One subscription's terminal handling: the attachment, the app around it, and how a pending
   *  action lands on the response it streams. */
-@@ -49,6 +50,17 @@ export function clearAttachedGenerationCreatedAt({ sub, host }: TerminalContext)
+@@ -104,6 +104,17 @@ export function clearAttachedGenerationCreatedAt({ sub, host }: TerminalContext)
    }
  }
  
@@ -1182,7 +1248,7 @@ index 78a706ce3dfd5bb32d18045939a48766604cca76..1efaead8d7ec36c7cae49fa259319b48
  /** Seeds the steer chips, settled parts and pending action a live status reports. */
  export function restoreLiveStatus(
    { host, applyPendingAction }: TerminalContext,
-@@ -187,10 +199,23 @@ export function retryFencedTerminalAttachment(
+@@ -251,10 +262,23 @@ export function retryFencedTerminalAttachment(
    const { run } = sub;
    run.reconnectAttempt = Math.max(run.reconnectAttempt, 1);
    sub.close();
@@ -1209,28 +1275,11 @@ index 78a706ce3dfd5bb32d18045939a48766604cca76..1efaead8d7ec36c7cae49fa259319b48
  }
  
  /** Whether a terminal frame may tear the pane down, per a fresh status read. */
-diff --git a/packages/chat/src/core/transport/sse.ts b/packages/chat/src/core/transport/sse.ts
-index 83cac50ac3416530464b0bf7c38588f2d528dbb1..02401a097f8a405898d5a9a2a0996a90df7237f7 100644
---- a/packages/chat/src/core/transport/sse.ts
-+++ b/packages/chat/src/core/transport/sse.ts
-@@ -191,7 +191,11 @@ export function createSSETransport({ token }: { token?: string }): ChatTransport
-         onEvent(event);
-       };
- 
--      sse.addEventListener('open', () => {
-+      sse.addEventListener('open', (event: StreamErrorEvent) => {
-+        /** sse.js announces error response headers as open before emitting error. */
-+        if (event.responseCode == null || event.responseCode < 200 || event.responseCode >= 300) {
-+          return;
-+        }
-         failureSeen = false;
-         dispatch({ type: 'open' });
-       });
 diff --git a/packages/data-provider/src/config.spec.ts b/packages/data-provider/src/config.spec.ts
-index 795aad4e43d19b4c6cf6929d21444a9803f38843..ec5e312945413f4ade0b706f055277b5be97285f 100644
+index fb9010af1355cb8d80de08ba79c7446efda050a7..fe9eb07a3a5e20a1b5e49a8034a26f109fdf6318 100644
 --- a/packages/data-provider/src/config.spec.ts
 +++ b/packages/data-provider/src/config.spec.ts
-@@ -456,6 +456,41 @@ describe('passkey enrollment config', () => {
+@@ -847,6 +847,41 @@ describe('passkey enrollment config', () => {
    });
  });
  
@@ -1273,10 +1322,10 @@ index 795aad4e43d19b4c6cf6929d21444a9803f38843..ec5e312945413f4ade0b706f055277b5
    it('ships the exact-count budget a deployment can raise or lower', () => {
      /** The save path tokenizes a stopped turn's retained tool results to add an
 diff --git a/packages/data-provider/src/config.ts b/packages/data-provider/src/config.ts
-index a97475f9aa58fdfca81a795af07d1a0973ad84b7..232b3925c52da83c7b0f827f458735cf56e46bd1 100644
+index bf9cb143b575e8003e0ab4a20144738d29592346..2a55c67e6daeec72dd5ac800db58a1155893ab78 100644
 --- a/packages/data-provider/src/config.ts
 +++ b/packages/data-provider/src/config.ts
-@@ -4022,6 +4022,7 @@ export type TStartupConfig = {
+@@ -5766,6 +5766,7 @@ export type TStartupConfig = {
     * is advertised. */
    codeWorkspaceInheritanceVersion?: typeof CODE_WORKSPACE_INHERITANCE_VERSION;
    interface?: TInterfaceConfig;
@@ -1284,7 +1333,10 @@ index a97475f9aa58fdfca81a795af07d1a0973ad84b7..232b3925c52da83c7b0f827f458735cf
    turnstile?: TTurnstileConfig;
    balance?: TBalanceConfig;
    transactions?: TTransactionsConfig;
-@@ -4800,3 +4801,17 @@
+@@ -7143,6 +7144,19 @@ export const exhibitsConfigSchema = z
+   .strict();
+ 
+ export type TExhibitsConfig = z.infer<typeof exhibitsConfigSchema>;
 +export const DEFAULT_TERMINAL_RECOVERY_MAX_RETRIES = 5;
 +
 +export const resumableStreamsSchema = z
@@ -1298,15 +1350,14 @@ index a97475f9aa58fdfca81a795af07d1a0973ad84b7..232b3925c52da83c7b0f827f458735cf
 +      .default(DEFAULT_TERMINAL_RECOVERY_MAX_RETRIES),
 +  })
 +  .prefault({});
-+
+ 
  export const configSchema = z.object({
-   persistence: persistenceConfigSchema,
-   version: z.string(),
-@@ -4828,6 +4843,7 @@ export const configSchema = z.object({
-     .strict()
-     .optional(),
+   sessionHandoff: z.boolean().default(false),
+@@ -7205,6 +7219,7 @@ export const configSchema = z.object({
+   configCache: localCacheLimits.optional(),
+   authorOrderCache: localCacheLimits.optional(),
    projects: chatProjectsConfigSchema,
 +  resumableStreams: resumableStreamsSchema,
    ocr: ocrSchema.optional(),
    webSearch: webSearchSchema.optional(),
-   githubCompare: z
+   meiliRetention: meiliRetentionSchema.optional(),

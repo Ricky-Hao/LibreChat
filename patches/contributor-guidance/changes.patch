@@ -37,7 +37,7 @@ index 0179a8a4805f7ee7efcebc907c377147d8c38fd0..0f9d9a42363c478cca9c614fb375ac54
  
  <!--
 diff --git a/AGENTS.md b/AGENTS.md
-index 685b2af282d688eb31c3911b52ff704082c17061..846d9c4559c7f10b9010b3123166f883a7f44aaf 100644
+index c26059b50049e615f9559dddb0135be3f75d17c3..d5ff2c85e6ba64b1649df01d56c71a2c9675ba0e 100644
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -1,4 +1,64 @@
@@ -127,13 +127,13 @@ index 685b2af282d688eb31c3911b52ff704082c17061..846d9c4559c7f10b9010b3123166f883
 +Any separately authorized stash recovery must name the specific entry. The `target: main` label and release-bound upstream branches are
  exempt from the main-to-dev retarget workflow; do not use either to backport ordinary work.
  
- Write the description for a reader who has not followed the branch: what breaks, what triggers it,
-@@ -38,14 +100,14 @@ formats and examples live in `.github/pull_request_template.md`.
+ Keep each PR focused on one independently reviewable change. When implementation, review, or
+@@ -44,14 +106,14 @@ formats and examples live in `.github/pull_request_template.md`.
  ## Review and completion
  
  Read the inline review threads themselves — a summary comment or notification list omits findings.
 -Audit each one against the current code, fix what is valid, and reject what is obsolete in a reply
--that says why. After each round: focused tests, `npx tsc --noEmit` in every workspace you changed,
+-that says why. After each round: focused tests, `npm run typecheck` (or `npx tsc --noEmit` in every workspace you changed),
 -push, then request the next review naming the pull request's exact remote head — a clean review of
 -an earlier head says nothing about what you just pushed, and CI runs on its own clock. Reply on
 -each resolved thread with the resolving commit and evidence. After two actionable rounds, stop
@@ -141,7 +141,7 @@ index 685b2af282d688eb31c3911b52ff704082c17061..846d9c4559c7f10b9010b3123166f883
 -persistence, retry, cancellation, cleanup and mixed-version behavior where relevant. Which reviewer
 -and what phrase triggers it will change; that the review must cover the exact pushed head will not.
 +Audit each thread against current code, fix valid findings, and explain rejected or obsolete findings.
-+For code changes, run focused tests and `npx tsc --noEmit` in affected workspaces as applicable.
++For code changes, run focused tests and `npm run typecheck` or `npx tsc --noEmit` in affected workspaces as applicable.
 +Push and request another review only within the task's authorization and completion criteria;
 +identify the exact remote head, because an older clean review does not cover a new push.
 +Reply to resolved threads with the resolving commit and evidence when that action is authorized.
@@ -149,27 +149,23 @@ index 685b2af282d688eb31c3911b52ff704082c17061..846d9c4559c7f10b9010b3123166f883
 +persistence, retry, cancellation, cleanup or mixed-version behavior. Do not impose a fixed review
 +round count or expand documentation-only work into code tests and repeated reviews.
  
- A clean review is one completion signal, not the definition of done. Ship the observable experience
- — loading, empty, success, failure, cancellation, retry, restored session — with strings localized,
-@@ -63,7 +125,7 @@ See [budgets, reproduction and failure diagnosis](e2e/lighthouse/README.md).
- 
- A green build is not a typecheck: `packages/api`, `packages/client`, `packages/chat` and `packages/data-schemas` build
- with `tsdown`, which emits without checking types. Run `npx tsc --noEmit` in the workspace you
--changed. `packages/client` excludes `*.spec.ts(x)` and `*.test.ts(x)` from typechecking entirely.
-+changed when TypeScript behavior or types are affected; guidance-only Markdown does not require a typecheck. `packages/client` excludes `*.spec.ts(x)` and `*.test.ts(x)` from typechecking entirely.
- `npm run sort-imports` with no arguments rewrites every source root — pass the paths you touched.
- Run `npm run static-checks -- --against origin/dev` to reproduce the PR's static checks; use
- `npm run static-checks:full` for the slower gates. Fix all formatting, lint, and TypeScript
-@@ -176,7 +238,7 @@ Jotai conversion scoped to the state a feature owns. For persisted atoms, use th
+ When a job has to run again (a runner failure, or a known flake this change does not touch), re-run
+ only the failed jobs: `gh run rerun <run-id> --failed`, or "Re-run failed jobs" in the Actions UI.
+@@ -200,12 +262,7 @@ Jotai conversion scoped to the state a feature owns. For persisted atoms, use th
  
  ## Code style and performance
  
--Use short, single-word file names when possible; group related modules in a single-word directory.
-+Use clear, common file and directory names that fit the project. Do not force single-word or miniature names at the expense of meaning.
- Prefer flat early returns, pure functions, and explicit types. Avoid `any`, broad `unknown`/casts,
- duplicated types, and dynamic imports. Extract genuinely repeated logic instead of copying it;
- write comments only for non-obvious behavior or public API contracts.
-@@ -208,6 +270,8 @@ success, and failure states in focused component tests.
+-**Prefer concise, single-word names for variables, objects, parameters and functions whenever the
+-meaning stays clear.** Let scope and types supply context: use `provider` rather than
+-`sessionProvider` in session-specific code when no distinction is lost. Drop redundant qualifiers
+-instead of stacking nouns; do not substitute cryptic abbreviations or sacrifice clarity to save
+-tokens. Use short, single-word file names when possible; group related modules in a single-word
+-directory.
++Use clear, common file and directory names that fit the project. Do not force single-word names at the expense of meaning.
+ 
+ Two modules in one directory must not have names that differ only by case or extension, such as
+ `Files.tsx` beside `files.ts`, or `Live.tsx` beside `live.ts`. On macOS and Windows the file system
+@@ -250,6 +307,8 @@ success, and failure states in focused component tests.
  
  ## Testing
  

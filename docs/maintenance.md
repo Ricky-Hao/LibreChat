@@ -56,7 +56,7 @@
 | tier | 检查内容 |
 | --- | --- |
 | focused | owning workspace 的 Jest，或 SDK、环境、workflow、文档的专用命令 |
-| types | 受影响 workspace 的 `tsc --noEmit`；构建不替代类型检查 |
+| types | 受影响 workspace 的 `npm run typecheck`（项目脚本选用 `bun check` 或 `@typescript/native` 的 `tsc --noEmit`）；构建不替代类型检查 |
 | browser | 实际 Playwright mock specs，单 worker、零重试、禁止 `.only` |
 | project | 对固定应用基线的 static-checks，及适用的 `npm run lighthouse` |
 

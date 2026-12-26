@@ -1,6 +1,6 @@
 # Skill 来源与 assistant phase
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留 Skill source identity/version、历史版本的不确定性和 commentary/final phase；覆盖转换、聚合及 reload，避免把当前 Skill 内容冒充历史版本。
 
@@ -17,6 +17,8 @@
 - [25a5ef32ffdaa44335faa0ef6f141c7a27ec57d1](https://github.com/Ricky-Hao/LibreChat/commit/25a5ef32ffdaa44335faa0ef6f141c7a27ec57d1)
 
 复用上游已具备的 provenance 基础设施，仅在完整转换与恢复路径等价后移除剩余差异。
+
+v0.9.0-rc1 同步。`remote/prompt.ts` 和 `responses/continuation.ts` 接收 SDK 的 `SkillBody`，保留历史版本标识。真实测试覆盖这两个入口及 event actor。
 
 ## 维护与验证
 

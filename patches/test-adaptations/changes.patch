@@ -1,5 +1,5 @@
 diff --git a/e2e/specs/mock/content-filters.persisted.spec.ts b/e2e/specs/mock/content-filters.persisted.spec.ts
-index f9d9d391ff1ec939c9d92001d9b13b6a516da024..42dc22b984c47ffc8183ae5e98c010553cd3a6d3 100644
+index a72fd79598cc3b366ec15bfc677b0b2de9282591..1e758846c5face146c66f514ac3f7d354324f714 100644
 --- a/e2e/specs/mock/content-filters.persisted.spec.ts
 +++ b/e2e/specs/mock/content-filters.persisted.spec.ts
 @@ -2052,6 +2052,27 @@ test.describe('persisted source-aware content filters', () => {
@@ -31,7 +31,7 @@ index f9d9d391ff1ec939c9d92001d9b13b6a516da024..42dc22b984c47ffc8183ae5e98c01055
          request,
          token,
 diff --git a/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts b/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts
-index 43dd3901bcd1624c6082054d1a9dc466c029276f..703e5b9597b6b4eeaa7a6476072946102a6b1e0d 100644
+index 27d98e81100dffcaa50c40430099ea79896e372c..9578d3fe2be55ab8ed85ed7b1b52e831541757af 100644
 --- a/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts
 +++ b/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts
 @@ -106,25 +106,67 @@ test.describe('pinned drag rules', () => {
@@ -68,7 +68,7 @@ index 43dd3901bcd1624c6082054d1a9dc466c029276f..703e5b9597b6b4eeaa7a647607294610
 +    /* A locator cannot scroll an unmounted virtual row. Move the sidebar a
 +     * little at a time until overscan mounts it, still below the viewport. */
 +    const sidebarScroll = page
-+      .getByRole('region', { name: 'Chat history' })
++      .getByRole('region', { name: 'Chats', exact: true })
 +      .locator('.overflow-y-auto');
 +    await expect
 +      .poll(async () => {
@@ -106,7 +106,7 @@ index 43dd3901bcd1624c6082054d1a9dc466c029276f..703e5b9597b6b4eeaa7a647607294610
  
    test('a chat below the sidebar fold can be dragged onto a pinned row @scenario:a-chat-below-the-fold-can-be-pinned-by-drag', async ({
 diff --git a/e2e/specs/mock/scenarios/pinned.helpers.ts b/e2e/specs/mock/scenarios/pinned.helpers.ts
-index d87a18584b627ebd22dd183ce9522f768b758ffc..79a5fe99577cb9ceb221a3d9703b846d9fe8b105 100644
+index 2d981d13dd6df35d14fb88c123665ac3bfd72c66..146dc521896a8774caa3128fbf6a44faa17e3b40 100644
 --- a/e2e/specs/mock/scenarios/pinned.helpers.ts
 +++ b/e2e/specs/mock/scenarios/pinned.helpers.ts
 @@ -123,29 +123,43 @@ export async function dragRowOnto(
@@ -169,10 +169,10 @@ index d87a18584b627ebd22dd183ce9522f768b758ffc..79a5fe99577cb9ceb221a3d9703b846d
    /** The list shifts rows under the pointer as it reorders, and the hover that
     *  decides a swap reads the offset at the moment it fires. A pointer that
 diff --git a/e2e/specs/mock/scenarios/unseen-replies.spec.ts b/e2e/specs/mock/scenarios/unseen-replies.spec.ts
-index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e9fb3ceda 100644
+index 00afec6f5a7604b4fb970a1dcd0a51870c948298..7f9a8003e6156155677e1044cee2d39a04384c69 100644
 --- a/e2e/specs/mock/scenarios/unseen-replies.spec.ts
 +++ b/e2e/specs/mock/scenarios/unseen-replies.spec.ts
-@@ -461,7 +461,7 @@ test.describe('unseen replies', () => {
+@@ -544,7 +544,7 @@ test.describe('unseen replies', () => {
        .poll(() =>
          page.evaluate(
            () =>
@@ -181,7 +181,7 @@ index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e
                .__notificationPermissionCalls,
          ),
        )
-@@ -476,7 +476,7 @@ test.describe('unseen replies', () => {
+@@ -559,7 +559,7 @@ test.describe('unseen replies', () => {
        .poll(() =>
          page.evaluate(
            () =>
@@ -190,7 +190,7 @@ index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e
                .__notificationPermissionCalls,
          ),
        )
-@@ -546,7 +546,7 @@ test.describe('unseen replies', () => {
+@@ -629,7 +629,7 @@ test.describe('unseen replies', () => {
          .poll(() =>
            page.evaluate(
              () =>
@@ -199,7 +199,7 @@ index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e
                  .__notificationPermissionCalls,
            ),
          )
-@@ -575,18 +575,19 @@ test.describe('unseen replies', () => {
+@@ -658,18 +658,19 @@ test.describe('unseen replies', () => {
              response.request().method() === 'POST',
          );
          await sendMessageAndWaitForCompletion(second, `E2E_REPLY:withheld-${id.slice(0, 8)}`);
@@ -224,7 +224,7 @@ index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e
        /* The reply tab may collapse the shared sidebar; observe the arrival before granting. */
        await openSidebar(page);
        await expect(row.locator('span[aria-hidden="true"].bg-status-info')).toBeVisible({
-@@ -596,7 +597,7 @@ test.describe('unseen replies', () => {
+@@ -679,7 +680,7 @@ test.describe('unseen replies', () => {
          .poll(() =>
            page.evaluate(
              () =>
@@ -233,7 +233,7 @@ index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e
                  .__notificationConstructions,
            ),
          )
-@@ -604,7 +605,7 @@ test.describe('unseen replies', () => {
+@@ -687,7 +688,7 @@ test.describe('unseen replies', () => {
  
        await page.evaluate(() => {
          (
@@ -242,7 +242,7 @@ index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e
          ).__grantNotificationPermission();
        });
        await restoreUnreadBaseline(id, completedReplyAt, replyAt);
-@@ -614,7 +615,7 @@ test.describe('unseen replies', () => {
+@@ -697,7 +698,7 @@ test.describe('unseen replies', () => {
            page.evaluate(
              (conversationId) =>
                (
@@ -252,7 +252,7 @@ index 2e394626afe5354ea30704032266618f0f982644..7309abdc3dad5494521185a7eb9acb3e
              id,
            ),
 diff --git a/e2e/specs/mock/streaming.spec.ts b/e2e/specs/mock/streaming.spec.ts
-index 360b35e43..3291a1af8 100644
+index 360b35e437ed3a7c8b7844c066ff261af5806de3..3291a1af83461ec6dbdad64523a95e468565cd58 100644
 --- a/e2e/specs/mock/streaming.spec.ts
 +++ b/e2e/specs/mock/streaming.spec.ts
 @@ -1,9 +1,14 @@

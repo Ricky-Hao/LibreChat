@@ -1,47 +1,63 @@
 diff --git a/client/src/components/Chat/ChatView.tsx b/client/src/components/Chat/ChatView.tsx
-index 891dd01447de93adadde8dd6b1ed21a5189f6aa2..97fd0b8494795d621ebd3e554dd76e1b4b27e644 100644
+index 19912b556ae3b9ded0c6558edbdbeeff19e46181..aec44771d56500add54e8d441b4fada276d89491 100644
 --- a/client/src/components/Chat/ChatView.tsx
 +++ b/client/src/components/Chat/ChatView.tsx
-@@ -79,2 +79,3 @@ function ChatViewPane({
- }) {
+@@ -108,6 +108,7 @@ function ChatViewScreen({
+   configuredFooter,
+   submission,
+ }: ChatViewScreenProps) {
 +  const { targetMessageId } = useParams();
-   const rootSubmission = useAtomValue(submissionByIndex(index));
-@@ -177,3 +178,21 @@ function ChatViewPane({
-                             renderBadge={(projectId) => <ProjectBadge projectId={projectId} />}
--                            renderMessages={renderMessages}
-+                            renderMessages={(props) =>
-+                              renderMessages({
-+                                ...props,
-+                                scrollNavigation: {
-+                                  conversationKey: conversationId,
-+                                  targetMessageId,
-+                                  ready: !routePending,
-+                                  explicitSendId:
-+                                    rootSubmission &&
-+                                    !('resumeStreamId' in rootSubmission) &&
-+                                    (rootSubmission.conversation?.conversationId == null ||
-+                                      rootSubmission.conversation?.conversationId ===
-+                                        conversationId)
-+                                      ? (rootSubmission.clientRequestId ??
-+                                        rootSubmission.initialResponse?.messageId)
-+                                      : undefined,
-+                                },
-+                              })
-+                            }
-                             landing={<Landing centerFormOnLanding={centerFormOnLanding} />}
+   const { messages, isLoading, isFetching } = useChatSessionMessages(conversationId, index);
+   useBranchRecall({
+     conversationId,
+@@ -131,7 +132,23 @@ function ChatViewScreen({
+         <Header parentConversationId={parentConversationId} readOnly={readOnly} />
+       )}
+       renderBadge={(projectId) => <ProjectBadge projectId={projectId} />}
+-      renderMessages={renderMessages}
++      renderMessages={(props) =>
++        renderMessages({
++          ...props,
++          scrollNavigation: {
++            conversationKey: conversationId,
++            targetMessageId,
++            ready: !routePending,
++            explicitSendId:
++              submission &&
++              !('resumeStreamId' in submission) &&
++              (submission.conversation?.conversationId == null ||
++                submission.conversation?.conversationId === conversationId)
++                ? (submission.clientRequestId ?? submission.initialResponse?.messageId)
++                : undefined,
++          },
++        })
++      }
+       landing={<Landing centerFormOnLanding={centerFormOnLanding} />}
+       renderColumn={(column, { isLanding }) => (
+         <OwnerTextProvider
 diff --git a/e2e/setup/fake-model.js b/e2e/setup/fake-model.js
-index 47b354c9b84dcc6e1589a42a04b3aabddbfc08de..b7f56de772145c85a4a7c19d201be095013d6f1d 100644
+index 966d4d1760d250ea07026cdd37e77634ff128aed..0c7a3576d963017c37024844ac1f1e5ac552375d 100644
 --- a/e2e/setup/fake-model.js
 +++ b/e2e/setup/fake-model.js
-@@ -13,2 +13,3 @@ const sharp = require('sharp');
- const { FakeChatModel } = require('@librechat/agents');
+@@ -13,6 +13,7 @@ const fs = require('node:fs');
+ const path = require('node:path');
+ const sharp = require('sharp');
+ const { Calculator, FakeChatModel } = require('@librechat/agents');
 +const { setTimeout: delay } = require('node:timers/promises');
  const { ChatGenerationChunk } = require('@langchain/core/outputs');
-@@ -51,2 +52,3 @@ const ORDERED_REPLY_MARKER = 'E2E_ORDERED_REPLY:';
+ const { AIMessageChunk } = require('@langchain/core/messages');
+ const { tryBindReplay } = require('./model-replay');
+@@ -82,6 +83,7 @@ const RETAINED_PREFIX_MARKER = 'E2E_RETAINED_PREFIX:';
+ const COUNTED_REPLY_MARKER = 'E2E_COUNTED_REPLY:';
+ const ORDERED_REPLY_MARKER = 'E2E_ORDERED_REPLY:';
  const SLOW_REPLY_MARKER = 'E2E_SLOW_REPLY:';
 +const RUNNING_REPLY_MARKER = 'E2E_RUNNING_REPLY:';
  const EMPTY_SLOW_REPLY_MARKER = 'E2E_EMPTY_SLOW_REPLY:';
-@@ -900,2 +902,11 @@ function replyResponses(text) {
+ const PRE_TOKEN_REPLY_MARKER = 'E2E_PRE_TOKEN_REPLY:';
+ /** A run that completes having produced no content at all: the shape a
+@@ -1151,6 +1153,15 @@ function replyResponses(text) {
+     };
+   }
  
 +  const runningName = getMarkerValue(text, RUNNING_REPLY_MARKER);
 +  if (runningName) {
@@ -53,7 +69,11 @@ index 47b354c9b84dcc6e1589a42a04b3aabddbfc08de..b7f56de772145c85a4a7c19d201be095
 +  }
 +
    const slowName = getMarkerValue(text, SLOW_REPLY_MARKER);
-@@ -980,2 +991,16 @@ class UsageEmittingFakeChatModel extends FakeChatModel {
+   if (slowName) {
+     return slowReplyResponses(slowName);
+@@ -1245,6 +1256,20 @@ class UsageEmittingFakeChatModel extends FakeChatModel {
+     this.streamSleep = sleep ?? CHUNK_DELAY_MS;
+   }
  
 +  /** Navigation tests need a live run until Stop, not a finite timing window. */
 +  async *streamRunningResponseChunks(label, signal, runManager) {
@@ -70,8 +90,12 @@ index 47b354c9b84dcc6e1589a42a04b3aabddbfc08de..b7f56de772145c85a4a7c19d201be095
 +  }
 +
    async *streamScriptedResponseChunks({
-@@ -1076,3 +1101,9 @@ class UsageEmittingFakeChatModel extends FakeChatModel {
-     let chunkStream;
+     response,
+     toolCalls,
+@@ -1363,7 +1388,13 @@ class UsageEmittingFakeChatModel extends FakeChatModel {
+         }),
+       });
+     }
 -    if (scriptedResponse) {
 +    if (scriptedResponse?.runningReply) {
 +      chunkStream = this.streamRunningResponseChunks(
@@ -81,6 +105,8 @@ index 47b354c9b84dcc6e1589a42a04b3aabddbfc08de..b7f56de772145c85a4a7c19d201be095
 +      );
 +    } else if (scriptedResponse) {
        chunkStream = this.streamScriptedResponseChunks({
+         response: scriptedResponse.response ?? '',
+         toolCalls: scriptedResponse.toolCalls,
 diff --git a/e2e/specs/mock/running-autoscroll.spec.ts b/e2e/specs/mock/running-autoscroll.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d1483c529a7522097e804518a0055a237dae00e2
@@ -263,173 +289,117 @@ index 0000000000000000000000000000000000000000..d1483c529a7522097e804518a0055a23
 +  }
 +});
 diff --git a/packages/chat/src/components/messages/MessagesView.tsx b/packages/chat/src/components/messages/MessagesView.tsx
-index 5a0433077c4e6104c251ecf642e5dec7641a0677..20b5434e4d8d5ab71b3c52f44badf4cc084d136d 100644
+index 2a8c63aea274fb7be889a9cbb14713797e033e6e..eed2f0a7d34ce0d1937d96c928f5a83f18a5a2ef 100644
 --- a/packages/chat/src/components/messages/MessagesView.tsx
 +++ b/packages/chat/src/components/messages/MessagesView.tsx
-@@ -5,2 +5,3 @@ import type { RefObject, ReactNode, ReactElement } from 'react';
+@@ -4,6 +4,7 @@ import { Constants } from 'librechat-data-provider';
+ import { cn, useLocalize } from '@librechat/client';
+ import type { RefObject, ReactNode, ReactElement } from 'react';
  import type { TMessage } from 'librechat-data-provider';
 +import type { ScrollNavigation } from '../../react/messages/useMessageScrolling';
  import type { MessagesScrollButtonProps } from './ScrollButton';
-@@ -30,2 +31,3 @@ export type MessagesViewProps = {
+ import type { MessagesThreadProps } from './thread/Thread';
+ import {
+@@ -33,6 +34,7 @@ export type { MessagesThreadProps, MessagesScrollButtonProps };
+ export type MessagesViewProps = {
+   messagesTree?: TMessage[] | null;
    messages?: TMessage[] | null;
 +  scrollNavigation?: ScrollNavigation;
    /** The viewer's preference for the scroll-to-bottom control. */
-@@ -97,2 +99,3 @@ export default function MessagesView({
+   showScrollButton: boolean;
+   /** The viewer's chat-width preference. */
+@@ -107,6 +109,7 @@ const renderDefaultPendingSteers: NonNullable<MessagesViewProps['renderPendingSt
+ export default function MessagesView({
+   messagesTree,
    messages,
 +  scrollNavigation,
    showScrollButton,
-@@ -145,2 +148,3 @@ export default function MessagesView({
+   maximizeChatSpace,
+   flatThread,
+@@ -163,6 +166,7 @@ export default function MessagesView({
      autoScroll,
+     followResponse,
+     sentMessageId,
 +    navigation: scrollNavigation,
    });
-@@ -205,3 +209,3 @@ export default function MessagesView({
+ 
+   useScrollbarGutter(scrollableRef);
+@@ -224,7 +228,7 @@ export default function MessagesView({
+ 
+   const [gates] = useState(createRowGates);
    const mountWindow = useProgressiveRowMount({
 -    tailDepth: latestMessageDepth,
 +    tailDepth: scrollNavigation?.targetMessageId ? undefined : latestMessageDepth,
      anchorBottom: autoScroll || isSubmitting,
+     isSubmitting,
+     conversationId: treeConversationId,
 diff --git a/packages/chat/src/components/pane/messages.tsx b/packages/chat/src/components/pane/messages.tsx
-index 8970575b718b6999f018f3d3fca777853b10ece6..9943d31ddf8764f2706dac17dafbb7ebd25e6509 100644
+index 542da78258e7c547af0719ba687c407bbf69dc4d..7e522a7b736bf0dfc98798ee0d47303f6f6c2caa 100644
 --- a/packages/chat/src/components/pane/messages.tsx
 +++ b/packages/chat/src/components/pane/messages.tsx
-@@ -19,2 +19,3 @@ export type ChatScreenMessagesProps = {
+@@ -17,12 +17,14 @@ export type ChatScreenMessagesSlots = Pick<
+ export type ChatScreenMessagesProps = {
+   messagesTree: TMessage[] | null;
    messages: TMessage[] | null;
 +  scrollNavigation?: MessagesViewProps['scrollNavigation'];
  };
-@@ -25,2 +26,3 @@ export default function ScreenMessages({
+ 
+ /** The default message list: the package list under the viewer's surface preferences. */
+ export default function ScreenMessages({
+   messagesTree,
    messages,
 +  scrollNavigation,
    slots,
-@@ -34,2 +36,3 @@ export default function ScreenMessages({
+   primary,
+ }: ChatScreenMessagesProps & {
+@@ -37,6 +39,7 @@ export default function ScreenMessages({
+         {...slots}
+         messagesTree={messagesTree}
          messages={messages}
 +        scrollNavigation={scrollNavigation}
          showScrollButton={showScrollButton}
+         maximizeChatSpace={maximizeChatSpace}
+         primary={primary}
 diff --git a/packages/chat/src/react.ts b/packages/chat/src/react.ts
-index 29ad0fbc931242a64e094397e1f0ba32433acd89..76854e061c983edd86646b08e2a68b6508880d5c 100644
+index 2918bb2876c29b6c88938e9af1e92681f7304e42..5157758abfbd7b8b2ae36d1aee4109a4f1828597 100644
 --- a/packages/chat/src/react.ts
 +++ b/packages/chat/src/react.ts
-@@ -140,2 +140,3 @@ export type { Generations, TUseGenerations } from './react/messages/generations'
+@@ -209,6 +209,7 @@ export { default as useTimeTick } from './react/tick';
+ export { default as useGenerationsByLatest } from './react/messages/generations';
+ export type { Generations, TUseGenerations } from './react/messages/generations';
  export { default as useConversationSeen } from './react/messages/useConversationSeen';
 +export type { ScrollNavigation } from './react/messages/useMessageScrolling';
  export {
-diff --git a/packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx b/packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx
-index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b8e8c9362 100644
---- a/packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx
-+++ b/packages/chat/src/react/messages/__tests__/useMessageScrolling.spec.tsx
-@@ -1,82 +1,19 @@
--/**
-- * @jest-environment jsdom
-- */
--import { createContext, useContext } from 'react';
+   reconcileMessageContentLayout,
+   getRenderedContentMaxScrollTop,
+diff --git a/packages/chat/src/react/messages/__tests__/navigationScrolling.spec.tsx b/packages/chat/src/react/messages/__tests__/navigationScrolling.spec.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..33f8e9830da76d8838fffb340b97422a8bc221d4
+--- /dev/null
++++ b/packages/chat/src/react/messages/__tests__/navigationScrolling.spec.tsx
+@@ -0,0 +1,491 @@
 +/** @jest-environment jsdom */
 +import React from 'react';
- import { act, fireEvent, render, screen } from '@testing-library/react';
- import type { TMessage } from 'librechat-data-provider';
--import type { MessageScrollingInput } from '../useMessageScrolling';
--
--type MockScrollToBottom = jest.Mock & {
--  cancel: jest.Mock;
--  flush: jest.Mock;
--};
--
--const mockScrollToBottom = jest.fn() as MockScrollToBottom;
--mockScrollToBottom.cancel = jest.fn();
--mockScrollToBottom.flush = jest.fn();
--const mockHandleSmoothToRef = jest.fn();
--let mockScrollCallback: (() => void) | undefined;
--
--jest.mock('../useScrollToRef', () => ({
--  __esModule: true,
--  default: ({ callback }: { callback: () => void }) => {
--    mockScrollCallback = callback;
--    return {
--      scrollToRef: mockScrollToBottom,
--      handleSmoothToRef: mockHandleSmoothToRef,
--    };
--  },
--}));
--
--jest.mock('../messageLayout', () => ({
--  reconcileMessageContentLayout: jest.fn(),
--}));
--
++import { act, fireEvent, render, screen } from '@testing-library/react';
++import type { TMessage } from 'librechat-data-provider';
 +import type { ScrollNavigation } from '../useMessageScrolling';
- import useMessageScrolling from '../useMessageScrolling';
--import { reconcileMessageContentLayout } from '../messageLayout';
--
--const mockReconcileMessageContentLayout = reconcileMessageContentLayout as jest.Mock;
--
--class MockResizeObserver {
--  static instances: MockResizeObserver[] = [];
--
--  static reset() {
--    MockResizeObserver.instances = [];
--  }
--
--  static last(): MockResizeObserver | undefined {
--    return MockResizeObserver.instances[MockResizeObserver.instances.length - 1];
--  }
- 
--  readonly callback: ResizeObserverCallback;
++import useMessageScrolling from '../useMessageScrolling';
++
 +class ResizeObserverMock {
 +  static instances: ResizeObserverMock[] = [];
-   observe = jest.fn();
--  unobserve = jest.fn();
-   disconnect = jest.fn();
--
--  constructor(callback: ResizeObserverCallback) {
--    this.callback = callback;
--    MockResizeObserver.instances.push(this);
--  }
--
--  trigger() {
--    this.callback([], this as unknown as ResizeObserver);
--  }
--}
--
--class MockIntersectionObserver {
--  static instances: MockIntersectionObserver[] = [];
--
--  static reset() {
--    MockIntersectionObserver.instances = [];
--  }
--
--  readonly callback: IntersectionObserverCallback;
--  observe = jest.fn();
-   unobserve = jest.fn();
--  disconnect = jest.fn();
--  takeRecords = jest.fn(() => []);
++  observe = jest.fn();
++  disconnect = jest.fn();
++  unobserve = jest.fn();
 +  constructor(readonly listener: ResizeObserverCallback) {
 +    ResizeObserverMock.instances.push(this);
 +  }
- 
--  constructor(callback: IntersectionObserverCallback) {
--    this.callback = callback;
--    MockIntersectionObserver.instances.push(this);
++
 +  callback() {
 +    this.listener([], this);
-   }
-@@ -84,22 +21,91 @@ class MockIntersectionObserver {
- 
--/** Matches the hook's glide fallback, the window in which a landing is still pending. */
--const glideWindow = 700;
--
- const originalResizeObserver = global.ResizeObserver;
--const originalIntersectionObserver = global.IntersectionObserver;
--
--function setRect(element: HTMLElement, rect: Partial<DOMRect>): void {
--  element.getBoundingClientRect = jest.fn(
--    () =>
--      ({
--        x: rect.x ?? 0,
--        y: rect.y ?? 0,
--        top: rect.top ?? 0,
--        left: rect.left ?? 0,
--        right: rect.right ?? 0,
--        bottom: rect.bottom ?? 0,
--        width: rect.width ?? 0,
--        height: rect.height ?? 0,
--        toJSON: () => ({}),
--      }) as DOMRect,
++  }
++}
++
++const originalResizeObserver = global.ResizeObserver;
 +const treeFor = (conversationId: string): TMessage[] =>
 +  [
 +    { conversationId, messageId: `${conversationId}-response`, isCreatedByUser: false },
@@ -440,6 +410,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +  context: string;
 +  tree: TMessage[] | null;
 +  submitting: boolean;
++  followResponse?: boolean;
 +  ready: boolean;
 +  sendId?: string;
 +  abort?: boolean;
@@ -458,6 +429,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +  route,
 +  context,
 +  submitting,
++  followResponse,
 +  abort,
 +  ready,
 +  sendId,
@@ -486,6 +458,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    abortScroll: abort ?? false,
 +    setAbortScroll,
 +    autoScroll,
++    followResponse,
 +    navigation,
 +  });
 +  latestScroll = scrolling;
@@ -518,24 +491,9 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +      </div>
 +      <button onClick={scrolling.handleSmoothToRef}>{bottomLabel}</button>
 +    </>
-   );
-@@ -107,550 +113,358 @@ function setRect(element: HTMLElement, rect: Partial<DOMRect>): void {
- 
--const message = {
--  messageId: 'message-1',
--  conversationId: 'conversation-1',
--  isCreatedByUser: false,
--} as TMessage;
--
--type ScrollingInputs = Omit<MessageScrollingInput, 'messagesTree'>;
--
--function createContextValue(overrides: Partial<ScrollingInputs> = {}): ScrollingInputs {
--  return {
--    conversationId: 'conversation-1',
--    isSubmitting: true,
--    abortScroll: false,
--    setAbortScroll: jest.fn(),
--    autoScroll: true,
++  );
++}
++
 +function setup(overrides: Partial<Props> = {}, autoScroll = true) {
 +  let props: Props = {
 +    route: 'a',
@@ -543,8 +501,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    tree: treeFor('a'),
 +    submitting: false,
 +    ready: true,
-     ...overrides,
-   };
++    ...overrides,
++  };
 +  const renderTree = () => <Harness {...props} autoScroll={autoScroll} />;
 +  const view = render(renderTree(), { wrapper: React.StrictMode });
 +  return {
@@ -559,42 +517,13 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +      view.rerender(renderTree());
 +    },
 +  };
- }
- 
--/** Stands in for the message list, which feeds the hook from the chat context. */
--const ScrollingInputsContext = createContext<ScrollingInputs>(createContextValue());
--
--function ScrollingHarness({ messagesTree }: { messagesTree?: TMessage[] | null }) {
--  const inputs = useContext(ScrollingInputsContext);
--  const { contentRef, scrollableRef, messagesEndRef, debouncedHandleScroll } = useMessageScrolling({
--    ...inputs,
--    messagesTree,
--  });
--
--  return (
--    <div ref={scrollableRef} onScroll={debouncedHandleScroll} data-testid="scrollable">
--      <div ref={contentRef} data-testid="content">
--        <div ref={messagesEndRef} data-testid="end" />
--      </div>
--    </div>
--  );
++}
++
 +function resize(nextHeight: number) {
 +  height = nextHeight;
 +  act(() => ResizeObserverMock.instances.slice(-1)[0]?.callback());
- }
- 
--function renderScrolling({
--  contextOverrides,
--  messagesTree,
--}: {
--  contextOverrides?: Partial<ScrollingInputs>;
--  messagesTree?: TMessage[] | null;
--} = {}) {
--  return render(
--    <ScrollingInputsContext.Provider value={createContextValue(contextOverrides)}>
--      <ScrollingHarness messagesTree={messagesTree} />
--    </ScrollingInputsContext.Provider>,
--  );
++}
++
 +function upward(el: HTMLElement, method: string) {
 +  if (method === 'wheel') fireEvent.wheel(el, { deltaY: -100 });
 +  if (method === 'keyboard') fireEvent.keyDown(el, { key: 'PageUp' });
@@ -605,62 +534,23 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +  if (method === 'scrollbar') fireEvent.pointerDown(el);
 +  el.scrollTop = 300;
 +  fireEvent.scroll(el);
- }
- 
--describe('useMessageScrolling resize reconciliation', () => {
++}
++
 +describe('conversation scroll ownership', () => {
-   beforeEach(() => {
--    MockResizeObserver.reset();
--    MockIntersectionObserver.reset();
--    mockScrollToBottom.mockClear();
--    mockScrollToBottom.cancel.mockClear();
--    mockScrollToBottom.flush.mockClear();
--    mockHandleSmoothToRef.mockClear();
--    mockReconcileMessageContentLayout.mockClear();
--    mockScrollCallback = undefined;
--    (global as unknown as { ResizeObserver: typeof MockResizeObserver }).ResizeObserver =
--      MockResizeObserver;
--    (
--      global as unknown as { IntersectionObserver: typeof MockIntersectionObserver }
--    ).IntersectionObserver = MockIntersectionObserver;
++  beforeEach(() => {
 +    jest.useFakeTimers();
 +    height = 1000;
 +    ResizeObserverMock.instances = [];
 +    global.ResizeObserver = ResizeObserverMock;
 +    scrollTo.mockReset();
 +    setAbortScroll.mockReset();
-   });
--
-   afterEach(() => {
--    (global as unknown as { ResizeObserver: typeof ResizeObserver | undefined }).ResizeObserver =
--      originalResizeObserver;
--    (
--      global as unknown as { IntersectionObserver: typeof IntersectionObserver | undefined }
--    ).IntersectionObserver = originalIntersectionObserver;
++  });
++  afterEach(() => {
 +    global.ResizeObserver = originalResizeObserver;
 +    jest.clearAllTimers();
 +    jest.useRealTimers();
-   });
- 
--  it('rides the bottom when streaming content resizes and auto-scroll is active', () => {
--    renderScrolling();
--
--    const observer = MockResizeObserver.last();
--    expect(observer?.observe).toHaveBeenCalledWith(screen.getByTestId('content'));
--
--    const scrollable = screen.getByTestId('scrollable');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 700;
--
--    act(() => {
--      observer?.trigger();
--    });
--
--    /** Written straight to the element rather than routed through the throttled
--     *  scrollIntoView helper, so an answer arriving a few pixels at a time flows
--     *  instead of lurching once every throttle window. */
--    expect(scrollable.scrollTop).toBe(800);
++  });
++
 +  it('centers an explicit target and keeps it detached from later growth', () => {
 +    const { el, update } = setup({ targetId: 'target-message' });
 +    expect(el.scrollTop).toBe(400);
@@ -668,17 +558,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    expect(el.scrollTop).toBe(400);
 +    update({ targetId: 'other-message' });
 +    expect(el.scrollTop).toBe(400);
-   });
- 
--  it('reconciles message layout after an explicit scroll to bottom', () => {
--    renderScrolling();
--
--    const scrollable = screen.getByTestId('scrollable');
--    act(() => {
--      mockScrollCallback?.();
--    });
--
--    expect(mockReconcileMessageContentLayout).toHaveBeenCalledWith(scrollable);
++  });
++
 +  it.each([false, true])('lands running navigation only with preference %s', (enabled) => {
 +    const { el, update } = setup({ submitting: true }, enabled);
 +    expect(el.scrollTop).toBe(enabled ? 800 : 0);
@@ -686,53 +567,19 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    resize(1400);
 +    expect(el.scrollTop).toBe(enabled ? 1200 : 0);
 +    expect(scrollTo).not.toHaveBeenCalled();
-   });
- 
--  /**
--   * `useMessageProcess` raises the abort flag on any wheel at all, downward ones
--   * included, through a throttle whose trailing call lands after the gesture has
--   * ended. Gating on it meant scrolling down to the newest word could never resume
--   * the ride, while the scroll-to-bottom button, which touches no wheel, always
--   * could. Position and direction answer that question instead.
--   */
--  it('rides the bottom for a reader who is on it, even with the abort flag raised', () => {
--    renderScrolling({ contextOverrides: { abortScroll: true } });
--
--    const scrollable = screen.getByTestId('scrollable');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 700;
--
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--    });
--
--    expect(scrollable.scrollTop).toBe(800);
++  });
++
 +  it.each([false, true])('preserves non-running opening preference %s', (enabled) => {
 +    expect(setup({}, enabled).el.scrollTop).toBe(enabled ? 800 : 0);
-   });
- 
--  it('does not follow resizes after the user scrolls away from the bottom', () => {
--    renderScrolling();
--
--    const scrollable = screen.getByTestId('scrollable');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 100;
--
--    fireEvent.scroll(scrollable);
--
--    act(() => {
--      MockResizeObserver.last()?.trigger();
++  });
++
 +  it('waits for route, context, rendered tree and visible route readiness', () => {
 +    const { el, update } = setup({
 +      route: 'b',
 +      context: 'a',
 +      tree: treeFor('a'),
 +      submitting: true,
-     });
--
--    expect(mockScrollToBottom).not.toHaveBeenCalled();
++    });
 +    expect(el.scrollTop).toBe(0);
 +    update({ tree: treeFor('b') });
 +    resize(1200);
@@ -741,34 +588,25 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    expect(el.scrollTop).toBe(0);
 +    update({ ready: true });
 +    expect(el.scrollTop).toBe(1000);
-   });
- 
--  it('judges the first scroll against a real previous position, not against the top', () => {
--    const setAbortScroll = jest.fn();
--    renderScrolling({ contextOverrides: { setAbortScroll } });
--
--    const scrollable = screen.getByTestId('scrollable');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--
--    /** A thread opens at its end, so the reader's first gesture carries a large
--     *  positive scrollTop. Measured from 0 it read as a jump down onto the end, and
--     *  the reader was re-pinned to the stream they were trying to leave. */
--    setAbortScroll.mockClear();
--    scrollable.scrollTop = 700;
--    fireEvent.scroll(scrollable);
--
--    expect(setAbortScroll).not.toHaveBeenCalled();
--
--    /** With a baseline taken, the same gesture is judged on its real delta. */
--    scrollable.scrollTop = 500;
--    fireEvent.scroll(scrollable);
--
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--    });
--
--    expect(scrollable.scrollTop).toBe(500);
++  });
++
++  it('keeps the bottom button observer stable through streaming renders', () => {
++    const { update } = setup({ submitting: true });
++    const observer = latestScroll.isGliding;
++    update({ tree: treeFor('a') });
++    expect(latestScroll.isGliding).toBe(observer);
++  });
++
++  it('lands the visit once but respects disabled response following during resume', () => {
++    const { el, update } = setup({ submitting: true, followResponse: false });
++    expect(el.scrollTop).toBe(800);
++    resize(1600);
++    update({ tree: treeFor('a') });
++    expect(el.scrollTop).toBe(800);
++    update({ followResponse: true });
++    expect(el.scrollTop).toBe(1400);
++  });
++
 +  it('lands cold history and follows delayed revalidation, resume and row bodies', () => {
 +    const { el, update } = setup({ tree: null });
 +    expect(el.scrollTop).toBe(0);
@@ -779,35 +617,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    update({ submitting: true });
 +    resize(2200);
 +    expect(el.scrollTop).toBe(2000);
-   });
- 
--  it('obeys the first scroll away from a thread that was placed at its end', () => {
--    renderScrolling();
--
--    const scrollable = screen.getByTestId('scrollable');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--
--    /** The thread opens at its end without the reader touching it, so the position
--     *  it was placed at is what their first gesture has to be judged against. */
--    scrollable.scrollTop = 800;
--    act(() => {
--      mockScrollCallback?.();
--    });
--
--    /** One PageUp, and it is the first event the handler sees. A key press buys a
--     *  single resize of grace and clears no flag of its own, so if the gesture is
--     *  spent taking a baseline the reader is ridden straight back to the end. */
--    fireEvent.keyDown(screen.getByTestId('content'), { key: 'PageUp' });
--    scrollable.scrollTop = 300;
--    fireEvent.scroll(scrollable);
--
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--      MockResizeObserver.last()?.trigger();
--    });
--
--    expect(scrollable.scrollTop).toBe(300);
++  });
++
 +  it('keeps following when replacement history clamps the browser to a shorter bottom', () => {
 +    const { el, update } = setup({ submitting: true });
 +    expect(el.scrollTop).toBe(800);
@@ -818,18 +629,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    update({ tree: treeFor('a') });
 +    resize(1400);
 +    expect(el.scrollTop).toBe(1200);
-   });
- 
--  it('does not follow the next resize after user interaction inside message content', () => {
--    renderScrolling();
--
--    fireEvent.pointerDown(screen.getByTestId('content'));
--
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--    });
--
--    expect(mockScrollToBottom).not.toHaveBeenCalled();
++  });
++
 +  it('re-arms running A -> running B while isSubmitting stays true', () => {
 +    const { el, update } = setup({ submitting: true });
 +    upward(el, 'wheel');
@@ -839,101 +640,24 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    expect(el.scrollTop).toBe(800);
 +    resize(1300);
 +    expect(el.scrollTop).toBe(1100);
-   });
- 
--  /**
--   * One interaction rarely settles in a single frame: expanding a tool result renders
--   * the container, then its contents arrive and grow it again. Only the first resize
--   * was credited to the interaction, so the second read the reader as still riding the
--   * stream and put them back on the bottom they had just deliberately left.
--   */
--  it('keeps an interaction that settles over several resizes from re-pinning the reader', () => {
--    renderScrolling();
--
--    const scrollable = screen.getByTestId('scrollable');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 800;
--
--    fireEvent.pointerDown(screen.getByTestId('content'));
--
--    /** The expansion renders, which is the resize the interaction is credited with. */
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 2000, configurable: true });
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--    });
--    expect(scrollable.scrollTop).toBe(800);
--
--    /** Its contents then load. This belongs to the same interaction, not to the stream. */
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 2600, configurable: true });
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--    });
--
--    expect(scrollable.scrollTop).toBe(800);
++  });
++
 +  it('re-arms the same id via new chat, even with the outgoing tree still cached', () => {
 +    const { el, update } = setup({ submitting: true });
 +    upward(el, 'wheel');
 +    update({ route: 'new' });
 +    update({ route: 'a' });
 +    expect(el.scrollTop).toBe(800);
-   });
- 
--  it('clamps the scroll position back to content after a resize shrink', () => {
--    renderScrolling({ contextOverrides: { abortScroll: true } });
--
--    const scrollable = screen.getByTestId('scrollable');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 500, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 450;
--
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--    });
--
--    expect(scrollable.scrollTop).toBe(300);
--    expect(mockScrollToBottom).not.toHaveBeenCalled();
++  });
++
 +  it('records the bottom of a short thread before its first growth', () => {
 +    height = 100;
 +    const { el } = setup({ submitting: true });
 +    expect(el.scrollTop).toBe(0);
 +    resize(1100);
 +    expect(el.scrollTop).toBe(900);
-   });
- 
--  /**
--   * Sending arms a smooth glide down to the newest word, and the landing re-pins the
--   * thread to the bottom. The landing is scheduled for the whole glide window, so a
--   * reader who changes their mind and heads up mid-flight was pinned again anyway and
--   * dragged back on the next streaming resize.
--   */
--  it('lets an upward gesture during the send glide beat the pending landing', () => {
--    jest.useFakeTimers();
--    try {
--      const view = render(
--        <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: false })}>
--          <ScrollingHarness messagesTree={[message]} />
--        </ScrollingInputsContext.Provider>,
--      );
--
--      const scrollable = screen.getByTestId('scrollable');
--      const scrollTo = jest.fn();
--      (scrollable as unknown as { scrollTo: jest.Mock }).scrollTo = scrollTo;
--      Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--      Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--      scrollable.scrollTop = 0;
--
--      view.rerender(
--        <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: true })}>
--          <ScrollingHarness messagesTree={[message]} />
--        </ScrollingInputsContext.Provider>,
--      );
--
--      expect(scrollTo).toHaveBeenCalledWith({ top: 800, behavior: 'smooth' });
--
--      /** The reader heads up while the glide is still in flight. */
--      scrollable.scrollTop = 400;
--      fireEvent.wheel(scrollable, { deltaY: -120 });
++  });
++
 +  it.each(['wheel', 'keyboard', 'touch', 'scrollbar'])(
 +    'lets upward %s beat late history, resume, resize and glide timeout',
 +    (method) => {
@@ -946,10 +670,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +      expect(scrollTo).not.toHaveBeenCalled();
 +    },
 +  );
- 
--      act(() => {
--        jest.advanceTimersByTime(glideWindow);
--      });
++
 +  it.each(['wheel', 'keyboard', 'touch', 'scrollbar'])(
 +    'lets %s during identity recovery consume the pending navigation',
 +    (method) => {
@@ -962,11 +683,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +      expect(el.scrollTop).toBe(300);
 +    },
 +  );
- 
--      Object.defineProperty(scrollable, 'scrollHeight', { value: 1200, configurable: true });
--      act(() => {
--        MockResizeObserver.last()?.trigger();
--      });
++
 +  it.each(['wheel', 'keyboard', 'touch'])(
 +    'honors %s intent even when a short thread cannot move yet',
 +    (method) => {
@@ -983,139 +700,28 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +      expect(el.scrollTop).toBe(0);
 +    },
 +  );
- 
--      expect(scrollable.scrollTop).toBe(400);
--    } finally {
--      jest.useRealTimers();
--    }
++
 +  it('does not mistake editing keys for a scroll gesture', () => {
 +    const { el } = setup();
 +    fireEvent.keyDown(screen.getByLabelText('Edit'), { key: 'Home' });
 +    resize(1000);
 +    resize(1200);
 +    expect(el.scrollTop).toBe(1000);
-   });
- 
--  /**
--   * A reader who scrolls away during one answer leaves the abort flag raised, and
--   * nothing lowers it until the next connection opens, which is after the send has
--   * already been seen. Spending the start of the turn on that first pass left the
--   * answer the reader had just asked for streaming offscreen.
--   */
--  it('starts the turn once a stale abort flag clears', () => {
--    const view = render(
--      <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: false })}>
--        <ScrollingHarness messagesTree={[message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
--    const scrollable = screen.getByTestId('scrollable');
--    const scrollTo = jest.fn();
--    (scrollable as unknown as { scrollTo: jest.Mock }).scrollTo = scrollTo;
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 0;
--
--    /** They left the bottom during the previous answer, which is what raised it. */
--    fireEvent.wheel(scrollable, { deltaY: -120 });
--
--    view.rerender(
--      <ScrollingInputsContext.Provider
--        value={createContextValue({ isSubmitting: true, abortScroll: true })}
--      >
--        <ScrollingHarness messagesTree={[message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
++  });
++
 +  it.each([false, true])('explicit sends retain their glide with preference %s', (enabled) => {
 +    const { el, update } = setup({}, enabled);
 +    upward(el, 'wheel');
 +    update({ submitting: true, sendId: 'send-1', abort: true });
-     expect(scrollTo).not.toHaveBeenCalled();
--
--    /** The connection opens and lowers the flag. */
--    view.rerender(
--      <ScrollingInputsContext.Provider
--        value={createContextValue({ isSubmitting: true, abortScroll: false })}
--      >
--        <ScrollingHarness messagesTree={[message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
--    expect(scrollTo).toHaveBeenCalledWith({ top: 800, behavior: 'smooth' });
--  });
--
--  it('leaves the send glide alone while the answer streams in', () => {
--    const view = render(
--      <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: false })}>
--        <ScrollingHarness messagesTree={[message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
--    const scrollable = screen.getByTestId('scrollable');
--    const scrollTo = jest.fn();
--    (scrollable as unknown as { scrollTo: jest.Mock }).scrollTo = scrollTo;
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 0;
--
--    view.rerender(
--      <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: true })}>
--        <ScrollingHarness messagesTree={[message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
--    expect(scrollTo).toHaveBeenCalledWith({ top: 800, behavior: 'smooth' });
--
--    /** The next delta of the answer arrives while the glide is still travelling. */
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1100, configurable: true });
--    view.rerender(
--      <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: true })}>
--        <ScrollingHarness messagesTree={[message, message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
--    /** A plain follow would have written scrollTop outright and killed the animation. */
--    expect(scrollable.scrollTop).toBe(0);
++    expect(scrollTo).not.toHaveBeenCalled();
 +    update({ abort: false });
 +    expect(scrollTo).toHaveBeenLastCalledWith({ top: 800, behavior: 'smooth' });
 +    resize(1500);
 +    expect(el.scrollTop).toBe(300);
 +    fireEvent(el, new Event('scrollend'));
 +    expect(el.scrollTop).toBe(1300);
-   });
- 
--  /**
--   * Following stands down for the length of the glide, so an answer that arrives
--   * while it travels moves the bottom past the target the glide aimed at. Landing
--   * has to close that gap, or a short response settles short of its own end.
--   */
--  it('catches up to the new bottom when the glide lands', () => {
--    const view = render(
--      <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: false })}>
--        <ScrollingHarness messagesTree={[message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
--    const scrollable = screen.getByTestId('scrollable');
--    (scrollable as unknown as { scrollTo: jest.Mock }).scrollTo = jest.fn();
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--    scrollable.scrollTop = 0;
--
--    view.rerender(
--      <ScrollingInputsContext.Provider value={createContextValue({ isSubmitting: true })}>
--        <ScrollingHarness messagesTree={[message]} />
--      </ScrollingInputsContext.Provider>,
--    );
--
--    /** The whole answer arrives before the glide reports that it landed. */
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1400, configurable: true });
--    act(() => {
--      fireEvent(scrollable, new Event('scrollend'));
--    });
--
--    expect(scrollable.scrollTop).toBe(1200);
++  });
++
 +  it('a gesture while an explicit send waits for connection cancels its pending glide', () => {
 +    const { el, update } = setup({}, false);
 +    update({ submitting: true, sendId: 'send', abort: true });
@@ -1124,32 +730,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    resize(1500);
 +    expect(scrollTo).not.toHaveBeenCalled();
 +    expect(el.scrollTop).toBe(300);
-   });
- 
--  it('does not clamp to rendered content bottom during general resize reconciliation', () => {
--    renderScrolling();
--
--    const scrollable = screen.getByTestId('scrollable');
--    const content = screen.getByTestId('content');
--    Object.defineProperty(scrollable, 'scrollHeight', { value: 1000, configurable: true });
--    Object.defineProperty(scrollable, 'clientHeight', { value: 200, configurable: true });
--
--    /** Move away from the end so the reader is left alone, which is the state this
--     *  is about: reconciliation must not drag them to the rendered content bottom. */
--    scrollable.scrollTop = 900;
--    fireEvent.scroll(scrollable);
--    scrollable.scrollTop = 700;
--    fireEvent.scroll(scrollable);
--
--    setRect(scrollable, { top: 0, bottom: 200, height: 200 });
--    setRect(content, { top: -700, bottom: -200, height: 500 });
--
--    act(() => {
--      MockResizeObserver.last()?.trigger();
--    });
--
--    expect(scrollable.scrollTop).toBe(700);
--    expect(mockScrollToBottom).not.toHaveBeenCalled();
++  });
++
 +  it('cancels both browser glide and timeout when the reader takes over', () => {
 +    const { el, update } = setup({}, false);
 +    update({ submitting: true, sendId: 'send' });
@@ -1159,24 +741,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    act(() => jest.advanceTimersByTime(1000));
 +    resize(1500);
 +    expect(el.scrollTop).toBe(300);
-   });
--});
- 
--describe('useMessageScrolling navigation landing', () => {
--  const treeFor = (conversationId: string): TMessage[] => [
--    { ...message, conversationId } as TMessage,
--  ];
--
--  const harness = (
--    autoScroll: boolean,
--    conversationId: string,
--    messagesTree: TMessage[] | null,
--  ) => (
--    <ScrollingInputsContext.Provider
--      value={createContextValue({ isSubmitting: false, conversationId, autoScroll })}
--    >
--      <ScrollingHarness messagesTree={messagesTree} />
--    </ScrollingInputsContext.Provider>
++  });
++
 +  it.each(['scroll', 'button'])(
 +    'returning by %s resumes following even with preference off',
 +    (method) => {
@@ -1196,45 +762,16 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +      resize(1500);
 +      expect(el.scrollTop).toBe(1300);
 +    },
-   );
- 
--  function renderLanding(
--    conversationId: string,
--    messagesTree: TMessage[] | null,
--    autoScroll = true,
--  ) {
--    const view = render(harness(autoScroll, conversationId, messagesTree));
--    return {
--      ...view,
--      rerenderWith: (nextId: string, nextTree: TMessage[] | null) =>
--        view.rerender(harness(autoScroll, nextId, nextTree)),
--    };
--  }
--
--  beforeEach(() => {
--    MockResizeObserver.reset();
--    MockIntersectionObserver.reset();
--    mockScrollToBottom.mockClear();
--    mockScrollToBottom.cancel.mockClear();
--    (global as unknown as { ResizeObserver: typeof MockResizeObserver }).ResizeObserver =
--      MockResizeObserver;
--    (
--      global as unknown as { IntersectionObserver: typeof MockIntersectionObserver }
--    ).IntersectionObserver = MockIntersectionObserver;
++  );
++
 +  it('never reattaches on a stationary scroll event after upward intent', () => {
 +    const { el } = setup({ submitting: true });
 +    fireEvent.wheel(el, { deltaY: -1 });
 +    fireEvent.scroll(el);
 +    resize(1500);
 +    expect(el.scrollTop).toBe(800);
-   });
- 
--  afterEach(() => {
--    (global as unknown as { ResizeObserver: typeof ResizeObserver | undefined }).ResizeObserver =
--      originalResizeObserver;
--    (
--      global as unknown as { IntersectionObserver: typeof IntersectionObserver | undefined }
--    ).IntersectionObserver = originalIntersectionObserver;
++  });
++
 +  it('honors a small upward scrollbar movement inside the arrival threshold', () => {
 +    const { el, update } = setup();
 +    fireEvent.pointerDown(el);
@@ -1243,15 +780,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    update({ submitting: true });
 +    resize(1400);
 +    expect(el.scrollTop).toBe(790);
-   });
- 
--  it('waits for the opened conversation to own the rendered rows', () => {
--    /** The id reaches the hook commits before the tree does. Landing on the
--     *  outgoing thread spends the one scroll this navigation gets, and leaves
--     *  the reader at the top of the thread they actually asked for. */
--    renderLanding('conversation-2', treeFor('conversation-1'));
--
--    expect(mockScrollToBottom).not.toHaveBeenCalled();
++  });
++
 +  it('a gesture in a running visit survives a later false-to-true submission transition', () => {
 +    const { el, update } = setup({ submitting: true });
 +    upward(el, 'wheel');
@@ -1259,15 +789,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    update({ submitting: true });
 +    resize(1600);
 +    expect(el.scrollTop).toBe(300);
-   });
- 
--  it('lands once the rendered tree names the opened conversation', () => {
--    const { rerenderWith } = renderLanding('conversation-2', treeFor('conversation-1'));
--    expect(mockScrollToBottom).not.toHaveBeenCalled();
--
--    rerenderWith('conversation-2', treeFor('conversation-2'));
--
--    expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
++  });
++
 +  it('scopes old resize, button, jump, scrollend and wheel frame callbacks to their visit', () => {
 +    const { el, update } = setup({ submitting: true });
 +    const old = latestScroll;
@@ -1279,7 +802,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    upward(el, 'wheel');
 +    setAbortScroll.mockClear();
 +    act(() => {
-+      old.scrollToBottom();
++      old.scrollToBottom!();
 +      fireEvent.click(screen.getByRole('button', { name: 'Old button' }));
 +      observer?.callback();
 +      jest.advanceTimersByTime(1000);
@@ -1287,18 +810,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    fireEvent(el, new Event('scrollend'));
 +    expect(el.scrollTop).toBe(300);
 +    expect(setAbortScroll).not.toHaveBeenCalled();
-   });
- 
--  it('does not re-land on the tree identities a stream mints', () => {
--    const { rerenderWith } = renderLanding('conversation-2', treeFor('conversation-2'));
--    expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
--
--    /** Every delta writes a fresh array; re-landing on those would haul back a
--     *  reader who deliberately scrolled up. */
--    rerenderWith('conversation-2', treeFor('conversation-2'));
--    rerenderWith('conversation-2', treeFor('conversation-2'));
--
--    expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
++  });
++
 +  it('a navigation during a glide cancels its old completion', () => {
 +    const { el, update } = setup({}, false);
 +    update({ submitting: true, sendId: 'send' });
@@ -1307,14 +820,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    act(() => jest.advanceTimersByTime(1000));
 +    fireEvent(el, new Event('scrollend'));
 +    expect(el.scrollTop).toBe(200);
-   });
- 
--  it('lands again for the next conversation opened', () => {
--    const { rerenderWith } = renderLanding('conversation-2', treeFor('conversation-2'));
--    expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
--
--    rerenderWith('conversation-3', treeFor('conversation-2'));
--    expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
++  });
++
 +  it.each([false, true])(
 +    'preserves first-send ownership across admission (detached=%s)',
 +    (detached) => {
@@ -1335,9 +842,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +      expect(el.scrollTop).toBe(detached ? 0 : 800);
 +    },
 +  );
- 
--    rerenderWith('conversation-3', treeFor('conversation-3'));
--    expect(mockScrollToBottom).toHaveBeenCalledTimes(2);
++
 +  it('turning off stops navigation following, and enabling honors a fresh opening', () => {
 +    const { el, toggle } = setup({ submitting: true }, false);
 +    toggle(true);
@@ -1345,10 +850,8 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    toggle(false);
 +    resize(1400);
 +    expect(el.scrollTop).toBe(800);
-   });
- 
--  it('stays put when the setting is off', () => {
--    renderLanding('conversation-2', treeFor('conversation-2'), false);
++  });
++
 +  it('keeps multi-resize content expansion detached', () => {
 +    const { el } = setup({ submitting: true });
 +    fireEvent.pointerDown(screen.getByTestId('content'));
@@ -1356,8 +859,7 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    resize(2200);
 +    expect(el.scrollTop).toBe(800);
 +  });
- 
--    expect(mockScrollToBottom).not.toHaveBeenCalled();
++
 +  it('clamps a shrunken scroll range without reattaching', () => {
 +    const { el } = setup({ submitting: true });
 +    upward(el, 'wheel');
@@ -1365,24 +867,18 @@ index cee231ebade97c48d8b3f5b7cb2732639b52c1cd..68e7f85a0b469b492c8047c2e770910b
 +    expect(el.scrollTop).toBe(200);
 +    resize(1400);
 +    expect(el.scrollTop).toBe(200);
-   });
-diff --git a/packages/chat/src/react/messages/useMessageScrolling.ts b/packages/chat/src/react/messages/useMessageScrolling.ts
-index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29471043ca 100644
---- a/packages/chat/src/react/messages/useMessageScrolling.ts
-+++ b/packages/chat/src/react/messages/useMessageScrolling.ts
-@@ -1,11 +1,15 @@
--import { useRef, useCallback, useEffect } from 'react';
-+import { useRef, useMemo, useCallback, useLayoutEffect, useEffect } from 'react';
- import { Constants } from 'librechat-data-provider';
--import type { Dispatch, MouseEvent, RefObject, SetStateAction } from 'react';
-+import type { Dispatch, MouseEventHandler, RefObject, SetStateAction } from 'react';
- import type { TMessage } from 'librechat-data-provider';
--import type { ThrottledFunction } from './throttle';
- import { reconcileMessageContentLayout } from './messageLayout';
--import useScrollToRef from './useScrollToRef';
- 
--/** What the list's scrolling follows: the rendered thread, its conversation, the pane's
-- *  submission state and the viewer's auto-scroll preference. */
++  });
++});
+diff --git a/packages/chat/src/react/messages/scrollingTypes.ts b/packages/chat/src/react/messages/scrollingTypes.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e87058e336c52a5b9a0b0bc757fb25a240798e6e
+--- /dev/null
++++ b/packages/chat/src/react/messages/scrollingTypes.ts
+@@ -0,0 +1,70 @@
++import type { Dispatch, MouseEvent, RefObject, SetStateAction } from 'react';
++import type { TMessage } from 'librechat-data-provider';
++import type { ThrottledFunction } from './throttle';
++
 +export type ScrollNavigation = {
 +  conversationKey: string | undefined;
 +  ready: boolean;
@@ -1391,90 +887,201 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +  targetMessageId?: string;
 +};
 +
- export type MessageScrollingInput = {
-@@ -14,25 +18,17 @@ export type MessageScrollingInput = {
-   isSubmitting: boolean;
--  /** Whether the reader vetoed riding the stream for the current turn. */
-   abortScroll: boolean;
-   setAbortScroll: Dispatch<SetStateAction<boolean>>;
--  /** Whether opening a conversation lands the reader on its newest message. */
-   autoScroll: boolean;
++/** What the list's scrolling follows: the rendered thread, its conversation, the pane's
++ *  submission state and the viewer's auto-scroll preference. */
++export type MessageScrollingInput = {
++  messagesTree?: TMessage[] | null;
++  conversationId?: string | null;
++  isSubmitting: boolean;
++  /** Whether the reader vetoed riding the stream for the current turn. */
++  abortScroll: boolean;
++  setAbortScroll: Dispatch<SetStateAction<boolean>>;
++  /** Whether opening a conversation lands the reader on its newest message. */
++  autoScroll: boolean;
++  /**
++   * Keeps a reader who is on the end there while no reply is running too: rows that settle late,
++   * or a pane whose height changes around them. Off by default, which follows a running reply only.
++   */
++  holdEnd?: boolean;
++  /**
++   * Whether the thread scrolls to new text while a response is written. Turned off, only the
++   * reader moves it, apart from the one trip that brings a message they sent into view.
++   */
++  followResponse?: boolean;
++  /** Routing and readiness for a full conversation view. */
 +  navigation?: ScrollNavigation;
- };
++  /** The message the reader last sent from this pane. */
++  sentMessageId?: string | null;
++};
++
++/** The scroll machinery of the message list. */
++export type MessageScrolling = {
++  /** Wraps the rendered thread. */
++  contentRef: RefObject<HTMLDivElement>;
++  /** The scroll container. */
++  scrollableRef: RefObject<HTMLDivElement>;
++  /** The zero-height marker after the last row. */
++  messagesEndRef: RefObject<HTMLDivElement>;
++  /** Jumps to the end marker; absent until the target ref exists. */
++  scrollToBottom?: ThrottledFunction;
++  /** Scrolls smoothly to the end, from the scroll-to-bottom control. */
++  handleSmoothToRef: (event: MouseEvent<HTMLButtonElement>) => void;
++  /** Takes the reader to the end and keeps them there, moving the list's own container alone:
++   *  `handleSmoothToRef` also scrolls the containers around it, which an embedded list must not. */
++  followBottom: (behavior?: ScrollBehavior) => void;
++  /** The container's scroll listener. */
++  debouncedHandleScroll: () => void;
++  /** Reports whether the end marker is in view. */
++  handleNearBottomChange: (isNearBottom: boolean) => void;
++  /** Ends a smooth trip to the end that is still under way, so it neither moves the reader nor puts
++   *  them back on the end when its time is up. Does nothing otherwise. */
++  cancelGlide: () => void;
++  /** Whether a smooth trip to the end is under way. */
++  isGliding: () => boolean;
++  /** Puts the reader back where they were, and keeps them on the end only if that is the end. */
++  returnTo: (top: number) => void;
++  /** Stop following the end when jumping to a particular message. */
++  detachFromBottom: () => void;
++  /** Reports content added above the reader, by its height. */
++  handleInsertAbove: (height: number) => void;
++};
+diff --git a/packages/chat/src/react/messages/useMessageScrolling.ts b/packages/chat/src/react/messages/useMessageScrolling.ts
+index a5c7f9e0e5063635cffe03f76bcd3eb2fea673ad..afaacd7a9e78f721d3a47e2cd9a98f7a3c300c91 100644
+--- a/packages/chat/src/react/messages/useMessageScrolling.ts
++++ b/packages/chat/src/react/messages/useMessageScrolling.ts
+@@ -1,65 +1,11 @@
+ import { useRef, useCallback, useEffect } from 'react';
+ import { Constants } from 'librechat-data-provider';
+-import type { Dispatch, MouseEvent, RefObject, SetStateAction } from 'react';
+-import type { TMessage } from 'librechat-data-provider';
+-import type { ThrottledFunction } from './throttle';
++import type { MessageScrolling, MessageScrollingInput } from './scrollingTypes';
+ import { reconcileMessageContentLayout } from './messageLayout';
++import useNavigationScrolling from './useNavigationScrolling';
+ import useScrollToRef from './useScrollToRef';
  
+-/** What the list's scrolling follows: the rendered thread, its conversation, the pane's
+- *  submission state and the viewer's auto-scroll preference. */
+-export type MessageScrollingInput = {
+-  messagesTree?: TMessage[] | null;
+-  conversationId?: string | null;
+-  isSubmitting: boolean;
+-  /** Whether the reader vetoed riding the stream for the current turn. */
+-  abortScroll: boolean;
+-  setAbortScroll: Dispatch<SetStateAction<boolean>>;
+-  /** Whether opening a conversation lands the reader on its newest message. */
+-  autoScroll: boolean;
+-  /**
+-   * Keeps a reader who is on the end there while no reply is running too: rows that settle late,
+-   * or a pane whose height changes around them. Off by default, which follows a running reply only.
+-   */
+-  holdEnd?: boolean;
+-  /**
+-   * Whether the thread scrolls to new text while a response is written. Turned off, only the
+-   * reader moves it, apart from the one trip that brings a message they sent into view.
+-   */
+-  followResponse?: boolean;
+-  /** The message the reader last sent from this pane. */
+-  sentMessageId?: string | null;
+-};
+-
 -/** The scroll machinery of the message list. */
- export type MessageScrolling = {
+-export type MessageScrolling = {
 -  /** Wraps the rendered thread. */
-   contentRef: RefObject<HTMLDivElement>;
+-  contentRef: RefObject<HTMLDivElement>;
 -  /** The scroll container. */
-   scrollableRef: RefObject<HTMLDivElement>;
+-  scrollableRef: RefObject<HTMLDivElement>;
 -  /** The zero-height marker after the last row. */
-   messagesEndRef: RefObject<HTMLDivElement>;
+-  messagesEndRef: RefObject<HTMLDivElement>;
 -  /** Jumps to the end marker; absent until the target ref exists. */
 -  scrollToBottom?: ThrottledFunction;
 -  /** Scrolls smoothly to the end, from the scroll-to-bottom control. */
 -  handleSmoothToRef: (event: MouseEvent<HTMLButtonElement>) => void;
+-  /** Takes the reader to the end and keeps them there, moving the list's own container alone:
+-   *  `handleSmoothToRef` also scrolls the containers around it, which an embedded list must not. */
+-  followBottom: (behavior?: ScrollBehavior) => void;
 -  /** The container's scroll listener. */
-+  scrollToBottom: () => void;
-+  handleSmoothToRef: MouseEventHandler<HTMLButtonElement>;
-   debouncedHandleScroll: () => void;
+-  debouncedHandleScroll: () => void;
 -  /** Reports whether the end marker is in view. */
-   handleNearBottomChange: (isNearBottom: boolean) => void;
-+  detachFromBottom: () => void;
- };
-@@ -40,21 +36,6 @@ export type MessageScrolling = {
+-  handleNearBottomChange: (isNearBottom: boolean) => void;
+-  /** Ends a smooth trip to the end that is still under way, so it neither moves the reader nor puts
+-   *  them back on the end when its time is up. Does nothing otherwise. */
+-  cancelGlide: () => void;
+-  /** Whether a smooth trip to the end is under way. */
+-  isGliding: () => boolean;
+-  /** Puts the reader back where they were, and keeps them on the end only if that is the end. */
+-  returnTo: (top: number) => void;
+-  /** Reports content added above the reader, by its height. */
+-  handleInsertAbove: (height: number) => void;
+-};
++export type { MessageScrollingInput, MessageScrolling, ScrollNavigation } from './scrollingTypes';
+ 
  const resizeFollowThreshold = 120;
--
--/** How long a glide is given to land before per-frame following resumes. */
--const glideTimeout = 700;
--
--/** Arriving counts from further out than leaving does, because while an answer
-- *  streams the end is a moving target: it recedes between the reader's last
-- *  wheel tick and the frame that measures it, so someone scrolling all the way
-- *  down still lands tens of pixels short. Judging arrival as tightly as
-- *  departure means they can never quite catch it. */
- const attachThreshold = 150;
--const detachThreshold = 24;
--
--const prefersReducedMotion = () =>
--  typeof window !== 'undefined' &&
--  typeof window.matchMedia === 'function' &&
--  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ 
+@@ -86,7 +32,14 @@ const prefersReducedMotion = () =>
+ 
+ /** Follows the stream, lands on a conversation's end once its rows mount, and keeps the
+  *  reader's position when they scroll away. */
+-export default function useMessageScrolling({
++export default function useMessageScrolling(input: MessageScrollingInput): MessageScrolling {
++  // Only the active controller receives DOM refs. Embedded lists have no route lifecycle.
++  const embedded = useListScrolling(input);
++  const routed = useNavigationScrolling(input);
++  return input.navigation ? routed : embedded;
++}
++
++function useListScrolling({
+   messagesTree,
+   conversationId,
+   isSubmitting,
+@@ -776,5 +729,9 @@ export default function useMessageScrolling({
+     debouncedHandleScroll,
+     handleNearBottomChange,
+     handleInsertAbove,
++    detachFromBottom: () => {
++      isStuckRef.current = false;
++      cancelGlide();
++    },
+   };
+ }
+diff --git a/packages/chat/src/react/messages/useNavigationScrolling.ts b/packages/chat/src/react/messages/useNavigationScrolling.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..081fbf7e88d6431a68b21d81bfd0a33b15cdc47d
+--- /dev/null
++++ b/packages/chat/src/react/messages/useNavigationScrolling.ts
+@@ -0,0 +1,403 @@
++import { useRef, useMemo, useCallback, useLayoutEffect, useEffect } from 'react';
++import { Constants } from 'librechat-data-provider';
++import type { MouseEventHandler } from 'react';
++import type { MessageScrollingInput, MessageScrolling } from './scrollingTypes';
++import { reconcileMessageContentLayout } from './messageLayout';
++
++const resizeFollowThreshold = 120;
++const attachThreshold = 150;
 +/** Fallback for browsers that do not report scrollend. */
 +const glideTimeout = 700;
- 
--/** Follows the stream, lands on a conversation's end once its rows mount, and keeps the
-- *  reader's position when they scroll away. */
- export default function useMessageScrolling({
-@@ -66,3 +47,12 @@ export default function useMessageScrolling({
-   autoScroll,
++
++export default function useNavigationScrolling({
++  messagesTree,
++  conversationId,
++  isSubmitting,
++  abortScroll,
++  setAbortScroll,
++  autoScroll,
 +  navigation,
- }: MessageScrollingInput): MessageScrolling {
++  followResponse = true,
++}: MessageScrollingInput): MessageScrolling {
 +  const conversationKey = navigation?.conversationKey ?? conversationId;
 +  const treeId = messagesTree?.[0]?.conversationId ?? conversationKey;
 +  const ready =
-+    navigation?.ready !== false &&
++    navigation?.ready === true &&
 +    conversationKey === conversationId &&
 +    treeId === conversationKey &&
 +    !!messagesTree?.length;
 +
-   const scrollableRef = useRef<HTMLDivElement | null>(null);
-@@ -70,436 +60,339 @@ export default function useMessageScrolling({
-   const messagesEndRef = useRef<HTMLDivElement | null>(null);
--  const isNearBottomRef = useRef(true);
--  /** The single authority for whether the thread is riding the stream. Driven only
--   *  by what the reader does, never by the observer, whose zero-height sentinel
--   *  flickers as content grows and was the source of the attach/detach churn. */
--  const isStuckRef = useRef(true);
--  const isGlidingRef = useRef(false);
--  /** Raised wherever a reader gesture lets go of the bottom, so a glide already in
--   *  flight knows not to re-pin them when it lands. */
--  const glideInterruptedRef = useRef(false);
--  const glideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
--  /** Seeded below zero rather than at 0 so the first event after mount is read as
--   *  "no previous sample" instead of as a jump down from the top. Every
--   *  programmatic move writes the position it left the thread at, so this stands
--   *  only until something has actually placed the thread. */
++  const scrollableRef = useRef<HTMLDivElement | null>(null);
++  const contentRef = useRef<HTMLDivElement | null>(null);
++  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 +  /** A visit, not a conversation id: A -> new -> A must arm again. */
 +  const visit = useMemo(() => ({ conversationKey }), [conversationKey]);
 +  const initializedVisitRef = useRef<object | null>(null);
@@ -1484,63 +1091,26 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +  const isStuckRef = useRef(false);
 +  const detachedRef = useRef(false);
 +  const navigationFollowRef = useRef(false);
-   const lastScrollTopRef = useRef(-1);
--  const wasSubmittingRef = useRef(false);
++  const landedRef = useRef(false);
++  const lastScrollTopRef = useRef(-1);
 +  const lastSendRef = useRef<string>();
 +  const previousKeyRef = useRef<typeof conversationKey>();
 +  const explicitSendRef = useRef(navigation?.explicitSendId);
 +  const pendingSendRef = useRef(false);
-   const suppressNextResizeFollowRef = useRef(false);
--  /** The conversation whose newest message has already been landed on, so the
--   *  stream deltas that follow cannot re-take a reader who scrolled away. */
--  const landedConversationRef = useRef<string | null>(null);
++  const suppressNextResizeFollowRef = useRef(false);
 +  const cancelGlideRef = useRef<(() => void) | null>(null);
- 
--  const getIsNearBottom = useCallback(() => {
--    const scrollEl = scrollableRef.current;
--    if (!scrollEl) {
--      return true;
--    }
--    const distance = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
--    return distance <= resizeFollowThreshold;
++
++  // ScrollButton subscribes to this callback. Keep its visibility debounce alive during deltas.
++  const isGliding = useCallback(() => cancelGlideRef.current != null, []);
 +  const cancelGlide = useCallback(() => {
 +    cancelGlideRef.current?.();
 +    cancelGlideRef.current = null;
-   }, []);
- 
--  /** The scroll-to-bottom button owns the IntersectionObserver (so its visibility
--   * state never re-renders the message tree host) and reports intersection back
--   * through this callback.
--   *
--   * It reports only. The sentinel it watches has no height and is observed at a
--   * 0.85 threshold, a ratio a zero-area box cannot reach, so it flickers while an
--   * answer streams. Letting it decide whether to ride the stream is what made the
--   * thread attach and detach on its own.
--   */
--  const handleNearBottomChange = useCallback((isNearBottom: boolean) => {
--    isNearBottomRef.current = isNearBottom;
--  }, []);
--
--  const distanceFromEnd = useCallback(() => {
--    const scrollEl = scrollableRef.current;
--    if (!scrollEl) {
--      return 0;
--    }
--    return scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
--  }, []);
++  }, []);
++
 +  useLayoutEffect(() => {
 +    explicitSendRef.current = navigation?.explicitSendId;
 +  });
- 
--  /** Direction is judged against the last sample, so anything that moves the thread
--   *  on the reader's behalf has to leave one behind. A thread opening at its end, or
--   *  ridden down by the stream, is placed without the reader touching it; with no
--   *  record of where it was put, their first gesture is spent taking the baseline
--   *  instead of being obeyed, and a keyboard scroll away from the end is lost. */
--  const rememberScrollPosition = useCallback(() => {
--    const scrollEl = scrollableRef.current;
--    if (!scrollEl) {
--      return;
++
 +  useLayoutEffect(() => {
 +    activeVisitRef.current = visit;
 +    // Admission replaces /c/new with the durable id. That is still the same
@@ -1557,50 +1127,31 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      lastScrollTopRef.current = -1;
 +      pendingSendRef.current = false;
 +      suppressNextResizeFollowRef.current = false;
-     }
--    lastScrollTopRef.current = scrollEl.scrollTop;
--  }, []);
++    }
 +    initializedVisitRef.current = visit;
 +    return () => {
 +      activeVisitRef.current = null;
 +      cancelGlide();
 +    };
 +  }, [visit, cancelGlide, conversationKey]);
- 
--  const debouncedHandleScroll = useCallback(() => {
--    const scrollEl = scrollableRef.current;
--    isNearBottomRef.current = getIsNearBottom();
--    if (!scrollEl) {
--      return;
++
 +  useLayoutEffect(() => {
 +    readyRef.current = ready;
 +    if (!ready) {
 +      cancelGlide();
-     }
++    }
 +  }, [ready, cancelGlide]);
- 
--    /** Direction comes from where the thread actually moved, which covers the
--     *  wheel, a trackpad and a dragged scrollbar alike. */
--    const top = scrollEl.scrollTop;
--    const previousTop = lastScrollTopRef.current;
--    lastScrollTopRef.current = top;
++
 +  const isCurrent = useCallback(() => activeVisitRef.current === visit, [visit]);
 +  const distanceFromEnd = useCallback(() => {
 +    const el = scrollableRef.current;
 +    return el ? el.scrollHeight - el.scrollTop - el.clientHeight : 0;
 +  }, []);
- 
--    /** A thread opens already scrolled to its end, so the first event carries a
--     *  large positive `scrollTop` with nothing to compare it against. Measuring it
--     *  from 0 calls it downward, and the gesture that produced it, a reader pushing
--     *  up and away from the stream, is swallowed: a single PageUp reads as an
--     *  arrival and leaves the thread riding the answer. Take this one as the
--     *  baseline and judge direction from the next. */
--    if (previousTop < 0) {
++
 +  const detach = useCallback(() => {
 +    if (!isCurrent()) {
-       return;
-     }
++      return;
++    }
 +    detachedRef.current = true;
 +    isStuckRef.current = false;
 +    pendingSendRef.current = false;
@@ -1622,9 +1173,7 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +        lastScrollTopRef.current = el.scrollTop;
 +        return;
 +      }
- 
--    const movingDown = top >= previousTop;
--    const distance = distanceFromEnd();
++
 +      cancelGlide();
 +      const cancel = () => {
 +        clearTimeout(timer);
@@ -1653,50 +1202,18 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +    },
 +    [cancelGlide, isCurrent],
 +  );
- 
--    /** Arriving is judged here rather than on the wheel tick that started it: the
--     *  browser animates wheel scrolling, so at tick time the thread is still far
--     *  short of where that tick is taking it, and reading the distance then calls
--     *  a gesture that lands on the end a miss. */
--    if (movingDown) {
--      if (distance <= attachThreshold) {
--        isStuckRef.current = true;
--        /** Cleared unconditionally rather than on a read of the current value.
--         *  `Message` raises this on every wheel tick, downward ones included, so
--         *  it is set again on the way here; and the value this closure can see is
--         *  a render behind, so a conditional clear loses the race and leaves the
--         *  ride vetoed for the rest of the answer. The setter no-ops an unchanged
--         *  write, so repeating it costs nothing. */
--        setAbortScroll(false);
--      }
++
 +  const scrollToBottom = useCallback(() => {
 +    if (!isCurrent() || !readyRef.current) {
-       return;
-     }
--
--    if (distance > detachThreshold) {
--      isStuckRef.current = false;
--      glideInterruptedRef.current = true;
--    }
--  }, [distanceFromEnd, getIsNearBottom, setAbortScroll]);
--
--  const scrollCallback = () => {
--    reconcileMessageContentLayout(scrollableRef.current);
--    isNearBottomRef.current = true;
++      return;
++    }
 +    cancelGlide();
 +    detachedRef.current = false;
-     isStuckRef.current = true;
--    rememberScrollPosition();
--  };
++    isStuckRef.current = true;
 +    followBottom();
 +    reconcileMessageContentLayout(scrollableRef.current);
 +  }, [cancelGlide, followBottom, isCurrent]);
- 
--  const { scrollToRef: scrollToBottom, handleSmoothToRef } = useScrollToRef({
--    targetRef: messagesEndRef,
--    callback: scrollCallback,
--    smoothCallback: () => {
--      scrollCallback();
++
 +  const handleSmoothToRef: MouseEventHandler<HTMLButtonElement> = useCallback(
 +    (event) => {
 +      event.preventDefault();
@@ -1706,47 +1223,22 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      detachedRef.current = false;
 +      isStuckRef.current = true;
 +      suppressNextResizeFollowRef.current = false;
-       setAbortScroll(false);
++      setAbortScroll(false);
 +      followBottom('smooth');
-     },
--  });
++    },
 +    [followBottom, isCurrent, setAbortScroll],
 +  );
- 
--  /**
--   * Ride the bottom of the thread.
--   *
--   * Written straight to `scrollTop` rather than routed through the throttled
--   * `scrollIntoView` helper: an answer arrives a few pixels at a time, so
--   * correcting on every frame reads as the text simply flowing upward, while
--   * correcting every 145ms reads as a thread that lurches.
--   *
--   * The glide is for distance only, when a send has to travel from wherever the
--   * reader was down to the newest word. Following while one is in flight would
--   * cancel it on the first frame.
--   */
--  const followBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
--    const scrollEl = scrollableRef.current;
--    if (!scrollEl) {
++
 +  const debouncedHandleScroll = useCallback(() => {
 +    const el = scrollableRef.current;
 +    if (!isCurrent() || !el) {
-       return;
-     }
--    const target = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
--    if (Math.abs(scrollEl.scrollTop - target) < 1) {
++      return;
++    }
 +    const previous = lastScrollTopRef.current;
 +    lastScrollTopRef.current = el.scrollTop;
 +    if (previous < 0) {
-       return;
-     }
--
--    if (behavior !== 'smooth' || prefersReducedMotion()) {
--      scrollEl.scrollTop = target;
--      /** Riding the bottom re-affirms that we are on it. The throttled helper this
--       *  replaced did the same through its callback, and without it a single
--       *  under-reported intersection ends the ride for the rest of the turn. */
--      isNearBottomRef.current = true;
++      return;
++    }
 +    const distance = distanceFromEnd();
 +    if (el.scrollTop < previous) {
 +      // Replacing history can shrink the range and clamp the browser at its new bottom.
@@ -1755,32 +1247,12 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      detach();
 +    } else if (el.scrollTop > previous && distance <= attachThreshold) {
 +      detachedRef.current = false;
-       isStuckRef.current = true;
--      lastScrollTopRef.current = target;
--      return;
++      isStuckRef.current = true;
 +      suppressNextResizeFollowRef.current = false;
 +      setAbortScroll(false);
-     }
++    }
 +  }, [detach, distanceFromEnd, isCurrent, setAbortScroll]);
- 
--    isGlidingRef.current = true;
--    glideInterruptedRef.current = false;
--    if (glideTimerRef.current != null) {
--      clearTimeout(glideTimerRef.current);
--    }
--    const land = () => {
--      isGlidingRef.current = false;
--      scrollEl.removeEventListener('scrollend', land);
--      if (glideTimerRef.current != null) {
--        clearTimeout(glideTimerRef.current);
--        glideTimerRef.current = null;
--      }
--      /** Scrolling up during the glide is the reader taking over. Re-pinning them
--       *  here would hand the thread straight back to the stream on the next resize,
--       *  and the timeout fires for the whole glide window even once the animation
--       *  has visibly settled, so the gesture has to win outright. */
--      if (glideInterruptedRef.current) {
--        return;
++
 +  // Intersection controls the button, not follow ownership: a growing zero-height
 +  // sentinel can flicker without any reader movement.
 +  const handleNearBottomChange = useCallback((_isNearBottom: boolean) => {}, []);
@@ -1790,37 +1262,15 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      if (navigationFollowRef.current) {
 +        isStuckRef.current = false;
 +        cancelGlide();
-       }
--      isNearBottomRef.current = true;
++      }
 +      navigationFollowRef.current = false;
 +      return;
 +    }
 +    if (!navigationFollowRef.current && !detachedRef.current) {
++      landedRef.current = false;
 +      navigationFollowRef.current = true;
-       isStuckRef.current = true;
--      /** Following stands down for the whole trip, so anything that streamed in
--       *  meanwhile moved the bottom past the target this glide aimed at. Close that
--       *  gap on arrival, or a short answer settles a few lines short of its end. */
--      const settled = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
--      if (Math.abs(scrollEl.scrollTop - settled) >= 1) {
--        scrollEl.scrollTop = settled;
--      }
--      lastScrollTopRef.current = scrollEl.scrollTop;
--    };
--    scrollEl.addEventListener('scrollend', land, { once: true });
--    glideTimerRef.current = setTimeout(land, glideTimeout);
--    scrollEl.scrollTo({ top: target, behavior: 'smooth' });
--  }, []);
--
--  const clampScrollToContent = useCallback(() => {
--    const scrollEl = scrollableRef.current;
--    if (!scrollEl) {
--      return false;
-     }
--
--    const maxScrollTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
--    if (scrollEl.scrollTop <= maxScrollTop) {
--      return false;
++      isStuckRef.current = true;
++    }
 +  }, [autoScroll, visit, cancelGlide]);
 +
 +  useLayoutEffect(() => {
@@ -1829,7 +1279,7 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      lastSendRef.current = sendId;
 +      pendingSendRef.current = true;
 +      detachedRef.current = false;
-     }
++    }
 +    if (!ready) {
 +      return;
 +    }
@@ -1838,10 +1288,16 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      navigationFollowRef.current = false;
 +      isStuckRef.current = true;
 +      followBottom('smooth');
-+    } else if (isStuckRef.current && !cancelGlideRef.current) {
++    } else if (
++      (followResponse || (navigationFollowRef.current && (!isSubmitting || !landedRef.current))) &&
++      isStuckRef.current &&
++      !cancelGlideRef.current
++    ) {
 +      followBottom();
++      landedRef.current = true;
 +    }
 +  }, [
++    followResponse,
 +    navigation?.explicitSendId,
 +    ready,
 +    isSubmitting,
@@ -1850,15 +1306,7 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +    autoScroll,
 +    followBottom,
 +  ]);
- 
--    scrollEl.scrollTop = maxScrollTop;
--    isNearBottomRef.current = getIsNearBottom();
--    return true;
--  }, [getIsNearBottom]);
--
--  const reconcileContentResize = useCallback(
--    (shouldFollowResize = true) => {
--      if (clampScrollToContent()) {
++
 +  useEffect(() => {
 +    const el = scrollableRef.current;
 +    const content = contentRef.current;
@@ -1867,75 +1315,33 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +    }
 +    const observer = new ResizeObserver(() => {
 +      if (!isCurrent() || !readyRef.current) {
-         return;
-       }
--
--      if (suppressNextResizeFollowRef.current) {
--        suppressNextResizeFollowRef.current = false;
--        isNearBottomRef.current = getIsNearBottom();
--        /** An interaction rarely settles in one frame: a tool result expands, then its
--         *  contents arrive and grow it again. Only the first resize is credited to the
--         *  gesture, so letting go of the ride has to happen here. Leaving it to the
--         *  resize that follows means reading a reader who has just been pushed far up
--         *  their own thread as still riding the stream, and handing them back to the
--         *  bottom they deliberately left. Where the interaction actually left them
--         *  decides it, so one that kept them on the end keeps streaming. */
--        isStuckRef.current = isNearBottomRef.current;
++        return;
++      }
 +      const max = Math.max(0, el.scrollHeight - el.clientHeight);
 +      if (el.scrollTop > max) {
 +        el.scrollTop = max;
 +        lastScrollTopRef.current = el.scrollTop;
-         return;
-       }
--
--      /** A glide already on its way to the bottom is heading exactly where this
--       *  would put us, and touching the position would cancel it. */
--      if (isGlidingRef.current) {
++        return;
++      }
 +      if (suppressNextResizeFollowRef.current) {
 +        suppressNextResizeFollowRef.current = false;
 +        if (distanceFromEnd() > resizeFollowThreshold) {
 +          detach();
 +        }
-         return;
-       }
--
--      /** Deliberately not gated on `abortScroll`. `useMessageProcess` raises that on
--       *  any wheel at all, downward ones included, through a 500ms throttle whose
--       *  trailing call lands after the gesture has ended: no clear timed to the
--       *  gesture can outlive it, which is why scrolling down to the newest word
--       *  could never resume the ride while the button, which touches no wheel,
--       *  always could. Whether the reader is riding the stream is answered here by
--       *  where they actually are and which way they were going. */
--      if (shouldFollowResize && isSubmitting && isStuckRef.current) {
++        return;
++      }
 +      if (
 +        isStuckRef.current &&
 +        !cancelGlideRef.current &&
-+        (isSubmitting || navigationFollowRef.current)
++        (isSubmitting ? followResponse : navigationFollowRef.current)
 +      ) {
-         followBottom();
-       }
--    },
--    [clampScrollToContent, followBottom, getIsNearBottom, isSubmitting],
--  );
--
--  useEffect(() => {
--    const contentEl = contentRef.current;
--    if (!contentEl || typeof ResizeObserver === 'undefined') {
--      return;
--    }
--
--    const observer = new ResizeObserver(() => reconcileContentResize());
--    observer.observe(contentEl);
++        followBottom();
++      }
 +    });
 +    observer.observe(content);
 +    observer.observe(el);
-     return () => observer.disconnect();
--  }, [reconcileContentResize]);
--
--  useEffect(() => {
--    const contentEl = contentRef.current;
--    if (!contentEl) {
-+  }, [detach, distanceFromEnd, followBottom, isCurrent, isSubmitting]);
++    return () => observer.disconnect();
++  }, [detach, distanceFromEnd, followBottom, isCurrent, isSubmitting, followResponse]);
 +
 +  useLayoutEffect(() => {
 +    const targetId = navigation?.targetMessageId;
@@ -1946,20 +1352,7 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      !container ||
 +      (targetedVisitRef.current?.visit === visit && targetedVisitRef.current.targetId === targetId)
 +    )
-       return;
--    }
--
--    const suppressNextResizeFollow = () => {
--      suppressNextResizeFollowRef.current = true;
--    };
--
--    contentEl.addEventListener('pointerdown', suppressNextResizeFollow, true);
--    contentEl.addEventListener('keydown', suppressNextResizeFollow, true);
--    return () => {
--      contentEl.removeEventListener('pointerdown', suppressNextResizeFollow, true);
--      contentEl.removeEventListener('keydown', suppressNextResizeFollow, true);
--    };
--  }, []);
++      return;
 +    const row = document.getElementById(targetId);
 +    if (!row || !contentRef.current?.contains(row)) return;
 +    targetedVisitRef.current = { visit, targetId };
@@ -1969,42 +1362,17 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      container.getBoundingClientRect().top -
 +      container.clientHeight / 2;
 +  }, [ready, navigation?.targetMessageId, messagesTree, visit, detach]);
- 
-   useEffect(() => {
--    const scrollEl = scrollableRef.current;
--    if (!scrollEl || typeof window === 'undefined') {
++
++  useEffect(() => {
 +    const el = scrollableRef.current;
 +    const content = contentRef.current;
 +    if (!el || !content) {
-       return;
-     }
--
--    /** Direction decides, not position. Heading up lets go at once and stays let
--     *  go, however close to the end the reader still is; anything position-based
--     *  drags them back before they have cleared the band, which reads as the
--     *  thread refusing to be scrolled.
--     *
--     *  Heading down only re-attaches on arrival at the end.
--     *
--     *  `Message` aborts auto-scroll on `wheel` alone, and a tick against the end
--     *  moves nothing and so fires no `scroll`, leaving that flag set with nothing
--     *  to clear it. Clearing it on arrival is what lets the ride resume; the
--     *  button escaped the problem only by never touching the wheel. */
--    /** An upward tick releases immediately, without waiting to see where it lands.
--     *  Re-attaching is left entirely to arrival, handled on scroll.
--     *
--     *  A downward tick clears the abort flag outright. `Message` raises it on any
--     *  wheel at all, and a tick against the end moves nothing, so it fires no
--     *  `scroll` for the arrival handler to answer: the last tick of scrolling down
--     *  to the newest word leaves the ride vetoed with nothing left to lift it.
--     *  Scrolling down is never an intent to abandon the stream. */
++      return;
++    }
 +    let frame: number | undefined;
 +    let touchY: number | undefined;
-     const onWheel = (event: WheelEvent) => {
-       if (event.deltaY < 0) {
--        isStuckRef.current = false;
--        glideInterruptedRef.current = true;
--        return;
++    const onWheel = (event: WheelEvent) => {
++      if (event.deltaY < 0) {
 +        detach();
 +      } else if (event.deltaY > 0) {
 +        // The message's bubbling wheel handler raises abortScroll after this one.
@@ -2012,24 +1380,8 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +        frame = requestAnimationFrame(() => {
 +          if (isCurrent()) setAbortScroll(false);
 +        });
-       }
--      /** Next frame, not now: React binds `Message`'s handler at the root, above
--       *  this container, so it runs after this one and would put the flag straight
--       *  back. Clearing once the event has finished dispatching is what makes it
--       *  stick. */
--      window.requestAnimationFrame(() => setAbortScroll(false));
-     };
--
--    scrollEl.addEventListener('wheel', onWheel, { passive: true });
--    return () => {
--      scrollEl.removeEventListener('wheel', onWheel);
--    };
--  }, [setAbortScroll]);
--
--  useEffect(
--    () => () => {
--      if (glideTimerRef.current != null) {
--        clearTimeout(glideTimerRef.current);
++      }
++    };
 +    const onKeyDown = (event: KeyboardEvent) => {
 +      const target = event.target;
 +      if (
@@ -2037,54 +1389,13 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +        target.closest('input, textarea, select, [contenteditable="true"]')
 +      ) {
 +        return;
-       }
--    },
--    [],
--  );
--
--  useEffect(() => {
--    if (!messagesTree || messagesTree.length === 0) {
--      return;
--    }
--
--    if (!messagesEndRef.current || !scrollableRef.current) {
--      return;
--    }
--
--    const startedSubmitting = isSubmitting && !wasSubmittingRef.current;
--
--    if (!isSubmitting) {
--      wasSubmittingRef.current = false;
--    }
--
--    /** The start of a turn is spent only once it can be acted on. A reader who
--     *  scrolled away during the last answer leaves the abort flag raised, and
--     *  nothing lowers it until the next connection opens, which is after this effect
--     *  has already seen the send. Marking the turn as started on that first pass
--     *  spent it against a closed gate: by the time the flag cleared there was no
--     *  start left to honour and the reader was still detached, so the answer they
--     *  had just asked for streamed on offscreen. */
--    if (isSubmitting && abortScroll !== true) {
--      wasSubmittingRef.current = true;
--      /** Sending re-attaches: the reader asked for this answer, so take them to it.
--       *  The one long trip of a turn, and the only one worth animating. */
--      if (startedSubmitting) {
--        isNearBottomRef.current = true;
--        isStuckRef.current = true;
--        followBottom('smooth');
--      } else if (isStuckRef.current && !isGlidingRef.current) {
--        /** Every delta of the answer reruns this effect, and a plain follow writes
--         *  scrollTop outright, which cancels an animation on its first frame. The
--         *  glide is left to finish the trip it started. */
--        followBottom();
++      }
 +      if (
 +        ['ArrowUp', 'PageUp', 'Home'].includes(event.key) ||
 +        (event.key === ' ' && event.shiftKey)
 +      ) {
 +        detach();
-       }
--    }
--
++      }
 +    };
 +    const onTouchStart = (event: TouchEvent) => {
 +      touchY = event.touches[0]?.clientY;
@@ -2107,10 +1418,7 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +    el.addEventListener('pointerdown', remember);
 +    content.addEventListener('pointerdown', suppress, true);
 +    content.addEventListener('keydown', suppress, true);
-     return () => {
--      if (abortScroll === true) {
--        scrollToBottom?.cancel();
--      }
++    return () => {
 +      if (frame != null) cancelAnimationFrame(frame);
 +      el.removeEventListener('wheel', onWheel);
 +      el.removeEventListener('keydown', onKeyDown);
@@ -2119,65 +1427,29 @@ index d84b20dd770ade2a6a886bbdbd585375ab3be791..93df10e950532abb71d40b9065708a29
 +      el.removeEventListener('pointerdown', remember);
 +      content.removeEventListener('pointerdown', suppress, true);
 +      content.removeEventListener('keydown', suppress, true);
-     };
--  }, [isSubmitting, messagesTree, scrollToBottom, abortScroll, followBottom]);
--
--  /**
--   * Land on the newest message when a conversation is opened.
--   *
--   * Keyed on the conversation whose rows are actually MOUNTED, not on the id
--   * alone. The id reaches this hook a commit or more before the tree does, and
--   * firing on it scrolled the outgoing thread to its end and then never ran
--   * again: the reader was left wherever that put them, which on a long thread
--   * is the top. Waiting for the rendered tree to name the same conversation
--   * costs nothing and is the only moment `messages-end` is where the reader
--   * expects it.
--   *
--   * One landing per conversation: the tree's identity changes on every stream
--   * delta and cache reconcile, and re-running on those would drag a reader who
--   * has scrolled away back to the bottom.
--   */
--  useEffect(() => {
--    if (!autoScroll) {
--      /** Switching the setting off releases the landing, so switching it back
--       *  on while the same conversation is open honours it again. */
--      landedConversationRef.current = null;
--      return;
--    }
--
--    if (conversationId == null || conversationId === Constants.NEW_CONVO) {
--      return;
--    }
--
--    if (!scrollToBottom || !messagesEndRef.current || !scrollableRef.current) {
--      return;
--    }
--
--    /** Rows are gated by the progressive mount window during a first commit,
--     *  but that window only ever grows UPWARD from the newest row, so the end
--     *  of the mounted content is already the end of the thread. */
--    if (!messagesTree?.length) {
--      return;
--    }
--
--    /** Same fallback `MessagesView` uses to key the mount window: a tree whose
--     *  rows carry no conversation id is taken to be this conversation's, so a
--     *  locally-built thread still lands instead of waiting forever. */
--    const renderedConversationId = messagesTree[0]?.conversationId ?? conversationId;
--    if (renderedConversationId !== conversationId) {
--      return;
--    }
--
--    if (landedConversationRef.current === conversationId) {
--      return;
--    }
--
--    landedConversationRef.current = conversationId;
--    scrollToBottom();
--  }, [autoScroll, conversationId, messagesTree, scrollToBottom]);
++    };
 +  }, [detach, isCurrent, setAbortScroll]);
- 
-@@ -513,2 +406,3 @@ export default function useMessageScrolling({
-     handleNearBottomChange,
++
++  return {
++    contentRef,
++    scrollableRef,
++    messagesEndRef,
++    scrollToBottom: Object.assign(scrollToBottom, { cancel: cancelGlide }),
++    followBottom,
++    cancelGlide,
++    isGliding,
++    returnTo: (top) => {
++      if (!isCurrent() || !scrollableRef.current) return;
++      detach();
++      scrollableRef.current.scrollTop = top;
++      lastScrollTopRef.current = scrollableRef.current.scrollTop;
++    },
++    handleInsertAbove: (height) => {
++      if (lastScrollTopRef.current >= 0) lastScrollTopRef.current += height;
++    },
++    handleSmoothToRef,
++    debouncedHandleScroll,
++    handleNearBottomChange,
 +    detachFromBottom: detach,
-   };
++  };
++}

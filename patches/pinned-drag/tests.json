@@ -16,17 +16,19 @@
       ]
     },
     {
-      "name": "client tsc --noEmit",
+      "name": "client typecheck",
       "tier": "types",
       "cwd": "client",
       "requires": [
-        "client/tsconfig.json"
+        "client/tsconfig.json",
+        "client/package.json",
+        "scripts/typecheck.mts"
       ],
       "runner": "command",
       "command": [
-        "node",
-        "../node_modules/typescript/bin/tsc",
-        "--noEmit"
+        "npm",
+        "run",
+        "typecheck"
       ]
     }
   ]

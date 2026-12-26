@@ -1,6 +1,6 @@
 # 现有测试合同的适配
 
-状态：`local`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`local`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留 pinned drag 测量与 pagination 对齐、sender-seen/unread 时序、stream budget/recovery、activity fold 和滚动 fixture 的最终修正。
 
@@ -26,6 +26,8 @@
 本基线保留当前 activity-fold 断言；上游 `0491d60ae6ae6c6606ea87d03a192968a185125c` 已删除 path 高亮调用和旧布局夹具。pinned helper 沿用 `scrollIntoView({ block: 'nearest' })`，等待 draggable 并在 hover 后检测命中，起拖后滚动再测量目标。unseen-replies 等 sender acknowledgment 后离开会话，再恢复 unread 夹具。
 
 侧栏恢复测试在进入目标路由并观察到认证配置请求后释放配置。历史读取须等配置，并按 `recent` 请求。恢复仍验证第一次附着、终止预算、重连后的持久记录和会话身份。
+
+v0.9.0-rc1 的 `UnifiedSidebar/ConversationsSection` 使用 `com_ui_chats` 命名滚动区域。拖拽场景与上游 `sidebar-single-scroll` 一样按 `Chats` 精确定位，继续检查未挂载、滚动后仍在视口外、拖放请求及重载持久化。
 
 ## 维护与验证
 

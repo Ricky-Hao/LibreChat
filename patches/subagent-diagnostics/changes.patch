@@ -1,72 +1,51 @@
-diff --git a/api/server/services/Endpoints/agents/initialize.js b/api/server/services/Endpoints/agents/initialize.js
-index 7782b61ac1ee5da9711a37995cd58aa5933f01e1..300648e2d504f51d35765b1261747fa32a175853 100644
---- a/api/server/services/Endpoints/agents/initialize.js
-+++ b/api/server/services/Endpoints/agents/initialize.js
-@@ -58,2 +58,3 @@ const {
-   createSubagentCodeRouting,
-+  validateSelectedSubagent,
-   hasEntityEmbeddings,
-@@ -1377,16 +1378,15 @@ const initializeClientWithProvider = async ({
-     throwIfAborted(context.signal);
--    if (!agent || getLazySubagentConfigId(agent) !== configId) {
--      throw new Error(`Subagent ${agentId} changed before it could be initialized.`);
--    }
--    if (!viewAccessChecked && !(await hasSubagentViewAccess(agent, agentId, context.signal))) {
--      throw new Error(`You no longer have access to subagent ${agentId}.`);
--    }
--    const validation = await waitForAbort(
--      validateAgentModel({ req, res, agent, getEndpointModels, logViolation }),
--      context.signal,
--    );
--    throwIfAborted(context.signal);
--    if (!validation.isValid) {
--      throw new Error(validation.error?.message ?? `Subagent ${agentId} failed model validation.`);
--    }
-+    await validateSelectedSubagent({
-+      agent,
-+      configId,
-+      getConfigId: getLazySubagentConfigId,
-+      viewAccessChecked,
-+      canView: () => hasSubagentViewAccess(agent, agentId, context.signal),
-+      validateModel: () =>
-+        waitForAbort(
-+          validateAgentModel({ req, res, agent, getEndpointModels, logViolation }),
-+          context.signal,
-+        ),
-+      signal: context.signal,
-+    });
-     const placement = await waitForAbort(
 diff --git a/api/server/services/Endpoints/agents/initialize.spec.js b/api/server/services/Endpoints/agents/initialize.spec.js
-index dd479b68f6d4176edebb4aef98a73631197f5021..9becd9d08443d856183f738a5d4b9256ac40cc20 100644
+index 55d5ca367fe0b3832e364c204653bdb256cdf155..88fd52904bf204b2818878a545965c89dda3ccca 100644
 --- a/api/server/services/Endpoints/agents/initialize.spec.js
 +++ b/api/server/services/Endpoints/agents/initialize.spec.js
-@@ -3736,3 +3736,3 @@ describe('initializeClient — subagent loading', () => {
+@@ -4317,7 +4317,7 @@ describe('initializeClient — subagent loading', () => {
+       agentClientArgs.agent.lazySubagentConfigs[0].resolve({
+         signal: new AbortController().signal,
        }),
 -    ).rejects.toThrow(`Subagent ${SUBAGENT_ID} changed`);
 +    ).rejects.toMatchObject({ code: 'configuration_changed' });
      expect(mockInitializeAgent).toHaveBeenCalledTimes(1);
-@@ -3759,3 +3759,3 @@ describe('initializeClient — subagent loading', () => {
+   });
+ 
+@@ -4340,7 +4340,7 @@ describe('initializeClient — subagent loading', () => {
+       agentClientArgs.agent.lazySubagentConfigs[0].resolve({
+         signal: new AbortController().signal,
        }),
 -    ).rejects.toThrow(`no longer have access to subagent ${SUBAGENT_ID}`);
 +    ).rejects.toMatchObject({ code: 'agent_unavailable' });
      expect(mockInitializeAgent).toHaveBeenCalledTimes(1);
+   });
+ 
+@@ -4765,7 +4765,9 @@ describe('initializeClient — subagent loading', () => {
+     expect(logger.error).toHaveBeenCalledWith(
+       `[setUpSubagents] Error loading subagent ${memberId}:`,
+       expect.objectContaining({
+-        message: `Subagent ${memberId} changed before it could be initialized.`,
++        name: 'SubagentInitializationError',
++        code: 'configuration_changed',
++        message: 'Selected subagent initialization was rejected.',
+       }),
+     );
+     expect(logger.warn).toHaveBeenCalledWith(
 diff --git a/packages/api/src/agents/__tests__/initialize.test.ts b/packages/api/src/agents/__tests__/initialize.test.ts
-index f185e600f2f0d8bb6b93f7f2fac93cc34f4ec785..f544523839126b65356a8691a8dbe4195acecf6d 100644
+index f4218f23a28f2ed344b26301fb53f7a512731f0e..dd4ccc8b5c0e40b863bc260859daec02f89eb229 100644
 --- a/packages/api/src/agents/__tests__/initialize.test.ts
 +++ b/packages/api/src/agents/__tests__/initialize.test.ts
-@@ -35,2 +35,3 @@ jest.mock('@librechat/agents', () => ({
- import { Providers } from '@librechat/agents';
-+import { Types } from 'mongoose';
- import { createHash } from 'node:crypto';
-@@ -104,2 +105,3 @@ jest.mock('~/utils', () => ({
-     jest.requireActual('~/utils').createCodeApiRateLimitBudget(...args),
-+  getSafeErrorMetadata: jest.requireActual('~/utils/errors').getSafeErrorMetadata,
-   extractLibreChatParams: (...args: unknown[]) => mockExtractLibreChatParams(...args),
-@@ -150,2 +152,3 @@ import { primeResources } from '../resources';
+@@ -193,6 +193,7 @@ import { formatChatProjectInstructions } from '../../projects/context';
+ import { getProjectFileOwner, markProjectFile } from '~/files/rag/owner';
+ import { primeResources } from '../resources';
  import { isFatalAgentInitializationError } from '../errors';
 +import { createSubagentResolutionFailureHandler } from '../initialization';
  import { canAgentGraphPause } from '../hitl/admission';
-@@ -305,2 +308,49 @@ describe('initializeAgent — execution context', () => {
+ import { ContentFilterError } from '~/middleware/contentFilter';
+ import { configureFileConfigRegexEngine } from '../../files/regexEngine';
+@@ -352,6 +353,53 @@ describe('initializeAgent — execution context', () => {
+     jest.clearAllMocks();
+   });
  
 +  it.each(['provider', 'tools', 'skills'] as const)(
 +    'tags actual %s initialization rejection without leaking the exception',
@@ -116,30 +95,42 @@ index f185e600f2f0d8bb6b93f7f2fac93cc34f4ec785..f544523839126b65356a8691a8dbe419
 +  );
 +
    it.each(['prefer', 'defer', 'off'] as const)(
-@@ -7391,2 +7441,3 @@ describe('snapshot destination admission invariants', () => {
+     'uses saved repository instruction mode %s in definitions-only initialization',
+     async (mode) => {
+@@ -8894,6 +8942,7 @@ describe('snapshot destination admission invariants', () => {
+     const staged = new Map<string, string>();
+     const callback = createProvisionFilesCallback({
        req,
 +      ragApiUrl: 'http://rag.test',
        agentToolContexts: new Map([['agent-1', result]]),
+       fileStorage: {
+         recovery: createFileProvisionRecovery(),
 diff --git a/packages/api/src/agents/__tests__/run-codeTools.test.ts b/packages/api/src/agents/__tests__/run-codeTools.test.ts
-index fe2bc395e196b407df9e6ec497a155c6ce4e3105..3b98f25ab16578efc64304f1f73a25baef07c9c5 100644
+index c863d38eeac03fea4070f4fea048775d832f1c0a..1cb9c30fcc013f2b92cc0debe430dd8db54dacc2 100644
 --- a/packages/api/src/agents/__tests__/run-codeTools.test.ts
 +++ b/packages/api/src/agents/__tests__/run-codeTools.test.ts
-@@ -1 +1,2 @@
+@@ -1,15 +1,17 @@
 +import { logger } from '@librechat/data-schemas';
  import { FileContext } from 'librechat-data-provider';
-@@ -4,2 +5,3 @@ import type { FileProvisionCommit } from '@librechat/data-schemas';
+ import type { AgentInputs, SubagentTaskConfig, SubagentResolveContext } from '@librechat/agents';
+ import type { FileProvisionCommit } from '@librechat/data-schemas';
  import type { TFile } from 'librechat-data-provider';
 +import type { RunConfig } from '@librechat/agents';
  import type { ProvisionCallbackDeps, ProvisionToolContext } from '~/files/provision/callback';
-@@ -7,3 +9,2 @@ import type { HostSubagentTaskConfig } from '~/agents/subagentDelivery';
+ import type { HostSubagentTaskConfig } from '~/agents/subagentDelivery';
  import type { ServerRequest } from '~/types';
 -import { reportSubagentResolutionFailure } from '~/agents/failures/subagent';
  import { createProvisionFilesCallback } from '~/files/provision/callback';
-@@ -11,2 +12,3 @@ import { SUBAGENT_COMPLETION_DELIVERY } from '~/agents/subagentDelivery';
+ import { SUBAGENT_COMPLETION_DELIVERY } from '~/agents/subagentDelivery';
+ import { executionFixture } from '~/agents/authority/execution.helper';
  import { mergeCodeFilesIntoContext } from '~/agents/codeFilesSession';
 +import { SubagentInitializationError } from '~/agents/initialization';
  import { createFileProvisionRecovery } from '../../files/operations';
-@@ -119,2 +121,30 @@ describe('createRun code-tool eager/session wiring', () => {
+ import { CHECK_BACKGROUND_TASK_NAME } from '~/agents/background';
+ import { createRun } from '~/agents/run';
+@@ -119,6 +121,34 @@ async function captureAgentsRunConfig(
+ describe('createRun code-tool eager/session wiring', () => {
+   beforeEach(() => jest.clearAllMocks());
  
 +  it('wires correlated safe resolution diagnostics into the SDK run', async () => {
 +    await captureRunConfig();
@@ -170,7 +161,11 @@ index fe2bc395e196b407df9e6ec497a155c6ce4e3105..3b98f25ab16578efc64304f1f73a25ba
 +  });
 +
    it('includes queued paths in model instructions and reserves live paths across agents', async () => {
-@@ -531,5 +561,22 @@ describe('createRun code-tool eager/session wiring', () => {
+     const file: TFile = {
+       file_id: 'uploaded',
+@@ -545,9 +575,26 @@ describe('createRun code-tool eager/session wiring', () => {
+     );
+   });
  
 -  it('reports why a subagent could not start instead of leaving the SDK to guess', async () => {
 +  it('reports why a subagent could not start alongside safe initialization classification', async () => {
@@ -195,14 +190,141 @@ index fe2bc395e196b407df9e6ec497a155c6ce4e3105..3b98f25ab16578efc64304f1f73a25ba
 +      expect.objectContaining({ causes: [{ name: 'Error' }] }),
 +    );
    });
+ 
+   it('passes the trusted per-agent code-session partition to the SDK', async () => {
+diff --git a/packages/api/src/agents/chat/subagents.spec.ts b/packages/api/src/agents/chat/subagents.spec.ts
+index 9d45dc5abab13a8e268197b1395a985f0f0140a0..f64f612711ca37e4f3a649c867659d7a8521b7ec 100644
+--- a/packages/api/src/agents/chat/subagents.spec.ts
++++ b/packages/api/src/agents/chat/subagents.spec.ts
+@@ -300,15 +300,13 @@ describe('prepareSubagents', () => {
+     const [child] = primaryConfig.lazySubagentConfigs ?? [];
+ 
+     denied.add(CHILD_ID);
+-    await expect(child.resolve(call(child))).rejects.toThrow(
+-      `You no longer have access to subagent ${CHILD_ID}.`,
+-    );
++    await expect(child.resolve(call(child))).rejects.toMatchObject({ code: 'agent_unavailable' });
+     jest
+       .mocked(deps.loadAgentCopy)
+       .mockResolvedValue({ ...makeAgent(CHILD_ID), instructions: 'New' });
+-    await expect(child.resolve(call(child))).rejects.toThrow(
+-      `Subagent ${CHILD_ID} changed before it could be initialized.`,
+-    );
++    await expect(child.resolve(call(child))).rejects.toMatchObject({
++      code: 'configuration_changed',
++    });
+   });
+ 
+   it('sets up the team of a child once for all of its calls', async () => {
+diff --git a/packages/api/src/agents/chat/subagents.ts b/packages/api/src/agents/chat/subagents.ts
+index 292bed3eff54078f1b97947f2a944adc0abfb783..75acb413360c701a9c03e738b4bdc31b1359245f 100644
+--- a/packages/api/src/agents/chat/subagents.ts
++++ b/packages/api/src/agents/chat/subagents.ts
+@@ -21,6 +21,7 @@ import type { GraphSubagentHostConfig } from '~/agents/discovery';
+ import type { ConnectedAgentsParams } from '~/agents/prepare';
+ import type { TurnUsage } from '~/insights/record';
+ import type { TurnScope } from '~/agents/scope';
++import { SubagentInitializationError, withInitializationStage } from '../initialization';
+ import { buildSubagentThreadTaskConfig } from '~/agents/subagentThreads';
+ import { scheduleExecution } from '~/schedules/authorization/subject';
+ import { getAuthorizedRunFileSnapshot } from '~/agents/files/session';
+@@ -102,28 +103,30 @@ function createChatHost<TToolContext extends WorkspaceAttachmentToolContext>(
+     primeSkillFiles: deps.primeSkillFiles,
+     buildAgentToolContext: deps.buildAgentToolContext,
+     loadAgent: (id) => deps.loadAgentCopy({ id }),
+-    canView: async (agent) =>
+-      !!userId &&
+-      deps.checkPermission({
+-        userId,
+-        role,
+-        resourceType: ResourceType.AGENT,
+-        resourceId: agent._id,
+-        requiredPermission: PermissionBits.VIEW,
+-      }),
++    canView: (agent) =>
++      withInitializationStage(
++        'permission',
++        async () =>
++          !!userId &&
++          deps.checkPermission({
++            userId,
++            role,
++            resourceType: ResourceType.AGENT,
++            resourceId: agent._id,
++            requiredPermission: PermissionBits.VIEW,
++          }),
++      ),
+     describeAgent: ({ author, _id }) => ({ author, learningAclId: _id }),
+-    refuse: (id, reason) =>
+-      new Error(
+-        reason === 'access'
+-          ? `You no longer have access to subagent ${id}.`
+-          : `Subagent ${id} changed before it could be initialized.`,
++    refuse: (_id, reason) =>
++      new SubagentInitializationError(
++        reason === 'access' ? 'agent_unavailable' : 'configuration_changed',
+       ),
+     initializeAgent: async (agent, signal) => {
+-      const { isValid, error } = await detachOnAbort(deps.validateAgentModel(agent), signal);
+-      signal.throwIfAborted();
+-      if (!isValid) {
+-        throw new Error(error?.message ?? `Subagent ${agent.id} failed model validation.`);
+-      }
++      await withInitializationStage('model', async () => {
++        const { isValid } = await detachOnAbort(deps.validateAgentModel(agent), signal);
++        signal.throwIfAborted();
++        if (!isValid) throw new SubagentInitializationError('model_unavailable');
++      });
+       const accessibleSkillIds = connected.computeAccessibleSkillIds?.(agent);
+       return deps.initializeAgent({
+         agent,
+diff --git a/packages/api/src/agents/failures/subagent.spec.ts b/packages/api/src/agents/failures/subagent.spec.ts
+index de1d70171e18018bb74926f147d25173fdd4e411..1954b56f5f8139e904ec81e54c1f24f7c48a5d11 100644
+--- a/packages/api/src/agents/failures/subagent.spec.ts
++++ b/packages/api/src/agents/failures/subagent.spec.ts
+@@ -148,7 +148,7 @@ describe('reportSubagentResolutionFailure', () => {
+       '[subagents] Subagent could not start: an MCP server it uses needs re-authentication',
+       {
+         phase: 'config',
+-        subagentType: 'pr-reviewer',
++        subagentType: 'selected',
+         cause: 'unknown',
+         errorType: 'Error',
+         aborted: false,
+@@ -193,7 +193,7 @@ describe('reportSubagentResolutionFailure', () => {
+ 
+     expect(warn).toHaveBeenCalledWith('[subagents] Subagent could not start', {
+       phase: 'identity',
+-      subagentType: 'pr-reviewer',
++      subagentType: 'selected',
+       cause: 'unknown',
+       errorType: 'Error',
+       aborted: false,
+diff --git a/packages/api/src/agents/failures/subagent.ts b/packages/api/src/agents/failures/subagent.ts
+index d3efbd257e3816dce0db128fe546585c1acf728c..72af0597b2676dd12fddbf5d42f555dc8c6b7e18 100644
+--- a/packages/api/src/agents/failures/subagent.ts
++++ b/packages/api/src/agents/failures/subagent.ts
+@@ -218,7 +218,7 @@ export const reportSubagentResolutionFailure: SubagentResolutionFailureHandler =
+     `[subagents] Subagent could not start${describeMCPAuthenticationFailure(mcpAuthentication)}`,
+     {
+       phase: detail.phase,
+-      subagentType: detail.subagentType,
++      subagentType: 'selected',
+       cause: detail.cause,
+       errorType: detail.type,
+       aborted: detail.aborted,
 diff --git a/packages/api/src/agents/index.ts b/packages/api/src/agents/index.ts
-index 64bb7f04b12f08420664c1d7cb61237652d33d82..81214dfe9ca6249fee3c3bfdc4b86baf81e57cd6 100644
+index 0d4aa66b0d92119e29a16f2aad8eb94db5f8f19b..621471caddd480e057b148cbf284d30623aba0ed 100644
 --- a/packages/api/src/agents/index.ts
 +++ b/packages/api/src/agents/index.ts
-@@ -105,2 +105,3 @@ export * from './queuedTurnHttp';
+@@ -192,6 +192,7 @@ export * from './queuedTurns';
+ export * from './queuedTurnHttp';
+ export { createQueuedSessionMiddleware } from './queuedSession';
  export * from './files/index';
 +export * from './initialization';
  export { captureAuthoredSkills, restoreAuthoredSkills } from './authored';
+ 
+ export { createSdkModelHost } from './remoteSdk/builder';
 diff --git a/packages/api/src/agents/initialization.spec.ts b/packages/api/src/agents/initialization.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..88b6e4a4e692733ac380881ed87decab49b5df03
@@ -390,10 +512,10 @@ index 0000000000000000000000000000000000000000..88b6e4a4e692733ac380881ed87decab
 +});
 diff --git a/packages/api/src/agents/initialization.ts b/packages/api/src/agents/initialization.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1a2a85bc3d8a2cc46a3a9aa65b1292f274820a13
+index 0000000000000000000000000000000000000000..9b4a3c42ec14936f51f1f114d62f6ff291e14e7d
 --- /dev/null
 +++ b/packages/api/src/agents/initialization.ts
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,159 @@
 +import { createHash } from 'crypto';
 +import type { SubagentResolutionCause, SubagentResolutionFailureHandler } from '@librechat/agents';
 +import { getSafeErrorMetadata } from '~/utils/errors';
@@ -414,6 +536,8 @@ index 0000000000000000000000000000000000000000..1a2a85bc3d8a2cc46a3a9aa65b1292f2
 +  constructor(public readonly code: SelectionFailure) {
 +    super('Selected subagent initialization was rejected.');
 +    this.name = 'SubagentInitializationError';
++    if (code === 'configuration_changed') stages.set(this, 'configuration');
++    if (code === 'agent_unavailable') stages.set(this, 'permission');
 +  }
 +}
 +
@@ -552,43 +676,52 @@ index 0000000000000000000000000000000000000000..1a2a85bc3d8a2cc46a3a9aa65b1292f2
 +  };
 +}
 diff --git a/packages/api/src/agents/initialize.ts b/packages/api/src/agents/initialize.ts
-index af3160ff0b1e7d6a15c51bc184a27dd785efa066..70c92ee6bd72624c6a34ad531736a252468390b3 100644
+index 87b71c0d3d17ce17e24e207757ef92d00996f189..f9ec770ea7dc1b6fec859efeb5394f4425e989af 100644
 --- a/packages/api/src/agents/initialize.ts
 +++ b/packages/api/src/agents/initialize.ts
-@@ -145,2 +145,3 @@ import { filterFilesByEndpointRuntimeConfig } from '~/files';
- import { isFatalAgentInitializationError } from './errors';
+@@ -187,6 +187,7 @@ import { filterFilesByEndpointRuntimeConfig } from '~/files';
+ import { isTemporaryTurn } from '~/conversations/retention';
+ import { readUpstreamSource } from '~/auth/openid/upstream';
+ import { getCodeFileLocation } from '~/files/code/priming';
 +import { withInitializationStage } from './initialization';
  import { assertToolOptionsWithinLimits } from './options';
-@@ -1439,33 +1440,36 @@ export async function initializeAgent(
+ import { hasActiveFilePolicy } from '../protection/files';
+ import { limitToolSurfaceForModel } from '~/tools/clamp';
+@@ -1575,40 +1576,43 @@ export async function initializeAgent(
+   const skillConfig = appConfig?.endpoints?.[EModelEndpoint.agents]?.skills;
+   let resolvedSkillCatalog: ResolvedSkillCatalog | undefined;
    if (hasSkillAccess) {
 -    const [manualPrimesResult, alwaysApplyPrimesResult, catalogResult] = await Promise.all([
 -      params.manualSkills?.length && db.getSkillByName
 -        ? resolveManualSkills({
 -            names: params.manualSkills,
 -            getSkillByName: db.getSkillByName,
--            accessibleSkillIds: params.accessibleSkillIds!,
+-            accessibleSkillIds: accessibleSkillIds!,
 -            userId: user?.id,
 -            skillStates: params.skillStates,
 -            defaultActiveOnShare: params.defaultActiveOnShare,
+-            selectedByAgent,
 -          })
 -        : Promise.resolve<ResolvedManualSkill[] | undefined>(undefined),
 -      db.listAlwaysApplySkills
 -        ? resolveAlwaysApplySkills({
 -            listAlwaysApplySkills: db.listAlwaysApplySkills,
--            accessibleSkillIds: params.accessibleSkillIds!,
+-            accessibleSkillIds: accessibleSkillIds!,
 -            userId: user?.id,
 -            skillStates: params.skillStates,
 -            defaultActiveOnShare: params.defaultActiveOnShare,
+-            selectedByAgent,
 -          })
 -        : Promise.resolve<ResolvedAlwaysApplySkill[] | undefined>(undefined),
 -      hasActivePiiFields(appConfig?.filters?.skills?.pii, ['name', 'description'])
 -        ? resolveSkillCatalog({
--            accessibleSkillIds: params.accessibleSkillIds!,
+-            accessibleSkillIds: accessibleSkillIds!,
 -            listSkillsByAccess: db.listSkillsByAccess,
 -            userId: user?.id,
 -            skillStates: params.skillStates,
 -            defaultActiveOnShare: params.defaultActiveOnShare,
--            maxCatalogSkills: getMaxCatalogSkills(runtime),
+-            selectedByAgent,
+-            maxCatalogSkills: skillConfig?.maxCatalogSkills,
 -          })
 -        : Promise.resolve<ResolvedSkillCatalog | undefined>(undefined),
 -    ]);
@@ -599,35 +732,42 @@ index af3160ff0b1e7d6a15c51bc184a27dd785efa066..70c92ee6bd72624c6a34ad531736a252
 +            ? resolveManualSkills({
 +                names: params.manualSkills,
 +                getSkillByName: db.getSkillByName,
-+                accessibleSkillIds: params.accessibleSkillIds!,
++                accessibleSkillIds: accessibleSkillIds!,
 +                userId: user?.id,
 +                skillStates: params.skillStates,
 +                defaultActiveOnShare: params.defaultActiveOnShare,
++                selectedByAgent,
 +              })
 +            : Promise.resolve<ResolvedManualSkill[] | undefined>(undefined),
 +          db.listAlwaysApplySkills
 +            ? resolveAlwaysApplySkills({
 +                listAlwaysApplySkills: db.listAlwaysApplySkills,
-+                accessibleSkillIds: params.accessibleSkillIds!,
++                accessibleSkillIds: accessibleSkillIds!,
 +                userId: user?.id,
 +                skillStates: params.skillStates,
 +                defaultActiveOnShare: params.defaultActiveOnShare,
++                selectedByAgent,
 +              })
 +            : Promise.resolve<ResolvedAlwaysApplySkill[] | undefined>(undefined),
 +          hasActivePiiFields(appConfig?.filters?.skills?.pii, ['name', 'description'])
 +            ? resolveSkillCatalog({
-+                accessibleSkillIds: params.accessibleSkillIds!,
++                accessibleSkillIds: accessibleSkillIds!,
 +                listSkillsByAccess: db.listSkillsByAccess,
 +                userId: user?.id,
 +                skillStates: params.skillStates,
 +                defaultActiveOnShare: params.defaultActiveOnShare,
-+                maxCatalogSkills: getMaxCatalogSkills(runtime),
++                selectedByAgent,
++                maxCatalogSkills: skillConfig?.maxCatalogSkills,
 +              })
 +            : Promise.resolve<ResolvedSkillCatalog | undefined>(undefined),
 +        ]),
 +      );
  
-@@ -1563,6 +1567,10 @@ export async function initializeAgent(
+     manualSkillPrimes = manualPrimesResult;
+     alwaysApplySkillPrimes = alwaysApplyPrimesResult;
+@@ -1711,10 +1715,14 @@ export async function initializeAgent(
+    * policy reads the endpoint's own name, but the route each attachment takes also depends on
+    * the backing client and on the Responses API decision `getOptions` makes, and nothing
     * between here and tool loading feeds either. */
 -  const { getOptions, overrideProvider, customEndpointConfig } = getProviderConfig({
 -    provider,
@@ -642,42 +782,55 @@ index af3160ff0b1e7d6a15c51bc184a27dd785efa066..70c92ee6bd72624c6a34ad531736a252
 +      }),
 +  );
    if (overrideProvider !== agent.provider) {
-@@ -1584,13 +1592,15 @@ export async function initializeAgent(
+     agent.provider = overrideProvider;
+   }
+@@ -1744,18 +1752,20 @@ export async function initializeAgent(
+   const options: InitializeResultBase =
+     a2aTools != null
+       ? { llmConfig: { model: agent.model ?? undefined } }
+-      : await getOptions({
+-          runtime: {
+-            appConfig,
+-            user,
+-            requestBody: runtime.requestBody,
+-          },
+-          endpoint: provider,
+-          model_parameters: finalModelOptions,
+-          inferenceParameters: inference.customParameters,
+-          db,
+-          signal: params.signal,
+-        });
++      : await withInitializationStage('provider', () =>
++          getOptions({
++            runtime: {
++              appConfig,
++              user,
++              requestBody: runtime.requestBody,
++            },
++            endpoint: provider,
++            model_parameters: finalModelOptions,
++            inferenceParameters: inference.customParameters,
++            db,
++            signal: params.signal,
++          }),
++        );
  
--  const options: InitializeResultBase = await getOptions({
--    runtime: {
--      appConfig,
--      user,
--      requestBody: runtime.requestBody,
--    },
--    endpoint: provider,
--    model_parameters: finalModelOptions,
--    inferenceParameters: inference.customParameters,
--    db,
--  });
-+  const options: InitializeResultBase = await withInitializationStage('provider', () =>
-+    getOptions({
-+      runtime: {
-+        appConfig,
-+        user,
-+        requestBody: runtime.requestBody,
-+      },
-+      endpoint: provider,
-+      model_parameters: finalModelOptions,
-+      inferenceParameters: inference.customParameters,
-+      db,
-+    }),
-+  );
- 
-@@ -2233,14 +2243,16 @@ export async function initializeAgent(
+   const llmConfig = options.llmConfig as Record<string, unknown>;
+   const webSearchDenied =
+@@ -2485,21 +2495,23 @@ export async function initializeAgent(
+    */
+   const prefetchRepositoryInstructions = createRepositoryInstructionPrefetch();
    const callLoadTools = async (tools: string[]) =>
 -    loadTools?.({
 -      provider,
 -      agentId: agent.id,
--      tools,
+-      // Under a schedule's grant, only the MCP tools its owner allowed are loaded at all.
+-      tools: narrowGrantedTools(params.req, agent.id, tools),
 -      model: agent.model,
 -      tool_options: agent.tool_options,
 -      tool_resources: runtimeToolResources,
+-      repositoryInstructions: agent.repositoryInstructions,
+-      prefetchRepositoryInstructions,
 -      requestBody,
 -      codeExecutionContext,
 -      attachedEnvironmentOptOut,
@@ -687,10 +840,13 @@ index af3160ff0b1e7d6a15c51bc184a27dd785efa066..70c92ee6bd72624c6a34ad531736a252
 +      loadTools?.({
 +        provider,
 +        agentId: agent.id,
-+        tools,
++        // Under a schedule's grant, only the MCP tools its owner allowed are loaded at all.
++        tools: narrowGrantedTools(params.req, agent.id, tools),
 +        model: agent.model,
 +        tool_options: agent.tool_options,
 +        tool_resources: runtimeToolResources,
++        repositoryInstructions: agent.repositoryInstructions,
++        prefetchRepositoryInstructions,
 +        requestBody,
 +        codeExecutionContext,
 +        attachedEnvironmentOptOut,
@@ -698,12 +854,20 @@ index af3160ff0b1e7d6a15c51bc184a27dd785efa066..70c92ee6bd72624c6a34ad531736a252
 +      }),
 +    );
  
-@@ -2263,3 +2275,3 @@ export async function initializeAgent(
+   let loadToolsResult;
+   const initialFailedSilently = (result: unknown) =>
+@@ -2518,7 +2530,7 @@ export async function initializeAgent(
+     if (extraAllowedToolNames.length > 0) {
+       logger.warn(
          `[allowedTools] loadTools threw with ${extraAllowedToolNames.length} skill-added extra(s); retrying without them`,
 -        { errorName: err instanceof Error ? err.name : 'UnknownError' },
 +        getSafeErrorMetadata(err),
        );
-@@ -2703,26 +2715,28 @@ export async function initializeAgent(
+       if (!baseToolNames.includes(Tools.file_search)) {
+         dropFileSearchResources();
+@@ -3064,35 +3076,37 @@ export async function initializeAgent(
+    * invoke what it creates later in the same conversation.
+    */
    if ((accessibleSkillIds && accessibleSkillIds.length > 0) || skillAuthoringAvailable) {
 -    const skillResult = await injectSkillCatalog({
 -      agent,
@@ -721,12 +885,17 @@ index af3160ff0b1e7d6a15c51bc184a27dd785efa066..70c92ee6bd72624c6a34ad531736a252
 -      workspaceCommandTimeoutMaxMs: attachedWorkspaceCommandTimeoutMaxMs,
 -      workspaceCommandTimeoutDefaultMs: attachedWorkspaceCommandTimeoutDefaultMs,
 -      workspaceReadFileDefaultLines: attachedWorkspaceReadFileDefaultLines,
--      workspaceEnvironment: trustedCodeExecutionContext.codeWorkspace?.environment,
+-      workspaceEnvironment: primaryWorkspace?.operations.includes('execute_command')
+-        ? primaryWorkspace.environment
+-        : undefined,
 -      workspaceLinkedWorktrees: trustedCodeExecutionContext.codeWorkspace?.linkedWorktrees,
 -      workspaceNativeSandbox: trustedCodeExecutionContext.codeWorkspace?.nativeSandbox,
+-      workspaceDetachedCommands: trustedCodeExecutionContext.codeWorkspace?.detachedCommands,
 -      skillStates: params.skillStates,
 -      defaultActiveOnShare: params.defaultActiveOnShare,
--      maxCatalogSkills: getMaxCatalogSkills(runtime),
+-      selectedByAgent,
+-      maxCatalogSkills: skillConfig?.maxCatalogSkills,
+-      maxCatalogDescriptionChars: skillConfig?.maxCatalogDescriptionChars,
 -      resolvedCatalog: resolvedSkillCatalog,
 -    });
 +    const skillResult = await withInitializationStage('skills', () =>
@@ -746,31 +915,48 @@ index af3160ff0b1e7d6a15c51bc184a27dd785efa066..70c92ee6bd72624c6a34ad531736a252
 +        workspaceCommandTimeoutMaxMs: attachedWorkspaceCommandTimeoutMaxMs,
 +        workspaceCommandTimeoutDefaultMs: attachedWorkspaceCommandTimeoutDefaultMs,
 +        workspaceReadFileDefaultLines: attachedWorkspaceReadFileDefaultLines,
-+        workspaceEnvironment: trustedCodeExecutionContext.codeWorkspace?.environment,
++        workspaceEnvironment: primaryWorkspace?.operations.includes('execute_command')
++          ? primaryWorkspace.environment
++          : undefined,
 +        workspaceLinkedWorktrees: trustedCodeExecutionContext.codeWorkspace?.linkedWorktrees,
 +        workspaceNativeSandbox: trustedCodeExecutionContext.codeWorkspace?.nativeSandbox,
++        workspaceDetachedCommands: trustedCodeExecutionContext.codeWorkspace?.detachedCommands,
 +        skillStates: params.skillStates,
 +        defaultActiveOnShare: params.defaultActiveOnShare,
-+        maxCatalogSkills: getMaxCatalogSkills(runtime),
++        selectedByAgent,
++        maxCatalogSkills: skillConfig?.maxCatalogSkills,
++        maxCatalogDescriptionChars: skillConfig?.maxCatalogDescriptionChars,
 +        resolvedCatalog: resolvedSkillCatalog,
 +      }),
 +    );
      toolDefinitions = skillResult.toolDefinitions;
+     skillCount = skillResult.skillCount;
+     executableSkillIds = skillResult.activeSkillIds;
 diff --git a/packages/api/src/agents/run.ts b/packages/api/src/agents/run.ts
-index 1e50a4c50ff503b39ca73cf67e72f95d082df54f..809dd7c80c02c9cebdeaa975a4d7ab36924e5024 100644
+index 20a9421e4e002bbc55a9ec491b9fb91b03a04e2f..77040ccbe106c7d7030674d845fd029777b66d64 100644
 --- a/packages/api/src/agents/run.ts
 +++ b/packages/api/src/agents/run.ts
-@@ -134,2 +134,3 @@ import { CREATE_FILE_TOOL_NAME, EDIT_FILE_TOOL_NAME } from '~/agents/tools';
+@@ -241,6 +241,7 @@ import { CREATE_FILE_TOOL_NAME, EDIT_FILE_TOOL_NAME } from '~/agents/tools';
+ import { SEND_MESSAGE, sessionSendApprovalAsks } from './sessions/contract';
+ import { getWithheldCredential, sendsOperatorCredential } from './withheld';
  import { buildAgentInitialToolSessions } from '~/agents/codeFilesSession';
 +import { createSubagentResolutionFailureHandler } from './initialization';
+ import { getGoogleReverseProxyUrl } from '~/endpoints/google/initialize';
  import { getDirectDispatcher, getProxyDispatcher } from '~/utils/proxy';
-@@ -3227,2 +3228,5 @@ export async function createRun({
- 
+ import { buildEffectiveToolApprovalPolicy } from '~/agents/hitl/allow';
+@@ -5347,6 +5348,9 @@ export async function createRun({
+       },
+     };
+   }
 +  const classifySubagentFailure = createSubagentResolutionFailureHandler((message, metadata) =>
 +    logger.warn(message, metadata),
 +  );
    const runConfig = {
-@@ -3240,3 +3244,20 @@ export async function createRun({
+     claimQueuedCompaction,
+     runId: resolvedRunId,
+@@ -5363,7 +5367,23 @@ export async function createRun({
+     subagentUsageSink,
+     subagentTasks: activeSubagentTasks,
      // Without it a subagent that cannot start logs nothing beyond the SDK's fixed `cause`.
 -    onSubagentResolutionFailure: reportSubagentResolutionFailure,
 +    onSubagentResolutionFailure: (
@@ -779,24 +965,27 @@ index 1e50a4c50ff503b39ca73cf67e72f95d082df54f..809dd7c80c02c9cebdeaa975a4d7ab36
 +    ) => {
 +      const cause = classifySubagentFailure(detail, error);
 +      // Correlation identifiers are already recorded by the bounded metadata handler above.
-+      reportSubagentResolutionFailure(
++      const upstreamCause = reportSubagentResolutionFailure(
 +        {
 +          ...detail,
-+          subagentType: 'selected',
 +          parentRunId: undefined,
 +          childRunId: undefined,
 +          taskId: undefined,
 +        },
 +        error,
 +      );
-+      return cause;
++      return upstreamCause ?? cause;
 +    },
-     ...(runFilesActive &&
+     ...(a2aChildren.size > 0
+       ? {
+           subagentContext: wrapSubagentContext(
 diff --git a/packages/api/src/utils/errors.spec.ts b/packages/api/src/utils/errors.spec.ts
 index 960786a16cc191e0d44c5190504f86fe282d1186..1e2d3cc62f2098e01b9e4a6cd184dea3d2489081 100644
 --- a/packages/api/src/utils/errors.spec.ts
 +++ b/packages/api/src/utils/errors.spec.ts
-@@ -3,2 +3,16 @@ import { getSafeErrorMetadata, getSafeErrorText, isAbortError, isOwnedAbortError
+@@ -1,6 +1,20 @@
+ import { getSafeErrorMetadata, getSafeErrorText, isAbortError, isOwnedAbortError } from './errors';
+ 
  describe('getSafeErrorMetadata', () => {
 +  it('survives hostile property and prototype traps', () => {
 +    const error = new Proxy(
@@ -813,11 +1002,15 @@ index 960786a16cc191e0d44c5190504f86fe282d1186..1e2d3cc62f2098e01b9e4a6cd184dea3
 +    expect(getSafeErrorMetadata(error)).toEqual({ type: 'UnknownError' });
 +  });
    it('keeps bounded diagnostic fields without serializing raw provider data', () => {
+     const rawValue = 'PRIVATE-SUBMITTED-CONTENT';
+     const error = Object.assign(new Error(`Provider echoed ${rawValue}`), {
 diff --git a/packages/api/src/utils/errors.ts b/packages/api/src/utils/errors.ts
 index a7e69f253c15f2c427fa552e7c7d576177825842..43fcf4eaebfc1b710e10bd71923c0fe396ac0e34 100644
 --- a/packages/api/src/utils/errors.ts
 +++ b/packages/api/src/utils/errors.ts
-@@ -37,4 +37,10 @@ export function getSafeErrorMetadata(error: unknown): SafeErrorMetadata {
+@@ -35,8 +35,14 @@ export function getSafeErrorMetadata(error: unknown): SafeErrorMetadata {
+       ? statusCandidate
+       : undefined;
  
 +  let type = 'UnknownError';
 +  try {
@@ -829,3 +1022,5 @@ index a7e69f253c15f2c427fa552e7c7d576177825842..43fcf4eaebfc1b710e10bd71923c0fe3
 -    type: error instanceof Error ? 'Error' : 'UnknownError',
 +    type,
      ...(status !== undefined && { status }),
+   };
+ }

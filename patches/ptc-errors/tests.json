@@ -16,17 +16,19 @@
       ]
     },
     {
-      "name": "packages/api tsc --noEmit",
+      "name": "packages/api typecheck",
       "tier": "types",
       "cwd": "packages/api",
       "requires": [
-        "packages/api/tsconfig.json"
+        "packages/api/tsconfig.json",
+        "packages/api/package.json",
+        "scripts/typecheck.mts"
       ],
       "runner": "command",
       "command": [
-        "node",
-        "../../node_modules/typescript/bin/tsc",
-        "--noEmit"
+        "npm",
+        "run",
+        "typecheck"
       ]
     },
     {
@@ -44,7 +46,7 @@
         "static-checks",
         "--",
         "--against",
-        "d4e85d2205c78413ee27d631d7e3b7313556f21d"
+        "94707095c46a8b656f3a0e37ea8829fc5dbababe"
       ]
     }
   ]

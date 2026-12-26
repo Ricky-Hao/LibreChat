@@ -1,6 +1,6 @@
 # 编辑前缀、fold 决策与恢复
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 一起保留服务端 capture/admission、provenance、恰好一次投影、fold 三态和 multipart/index/phase 语义；覆盖正常 final、断线、prefix-only、stop/error 和 approval continuation。
 
@@ -22,6 +22,8 @@
 本基线保留上游 manual compaction 恢复：先在 generation-local 快照执行 `restoreSummaryState`，再合并保留前缀，避免索引偏移丢失 `summarizing`。上游已移除 activity path 高亮调用，本组不恢复失去调用方的 boundary-offset helper。
 
 v0.8.9 通过上游 `readIf` 保留消息 ACL，并沿用 fork 的捕获、存储与恰好一次投影。
+
+v0.9.0-rc1 同步。中止持久化随上游迁至 `agents/stop.ts`，优先写入投影后的路径。保留编辑前缀的折叠、重连和增量索引合同。
 
 ## 维护与验证
 

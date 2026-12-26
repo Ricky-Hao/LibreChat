@@ -1,6 +1,6 @@
 # Fork 镜像发布入口
 
-状态：`local`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`local`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 载荷保存现有 rickyhao/dev → GHCR 入口：准确 SHA checkout、fork/ref guard、amd64、branch/SHA tags、OCI labels 与 branch cache。
 
@@ -16,6 +16,8 @@
 - [d4aa7f06f7e1e44eddf99245e38e4af4c20aba17](https://github.com/Ricky-Hao/LibreChat/commit/d4aa7f06f7e1e44eddf99245e38e4af4c20aba17)
 
 本组 workflow 保留为旧 `rickyhao/dev` 的兼容载荷，现有合同继续精确检查该来源；不将应用侧合同改成补丁仓 CI 的合同。当前活动入口位于补丁仓根的 [同名 workflow](../../.github/workflows/rickyhao-dev-image.yml)，从 `patches` 的 manifest 生成应用后构建镜像，继续使用 `rickyhao-dev` 标签。静态合同不发布镜像，也不证明 registry/Actions 可用；部署使用已发布产物。
+
+v0.9.0-rc1 同步。维护仓 CI 的构建目标仍是 `Dockerfile.multi` 的 `api-build`。保持上游字体包与 Exhibit 静态资源复制。生成应用中的旧分支工作流仅供历史兼容。
 
 ## 维护与验证
 

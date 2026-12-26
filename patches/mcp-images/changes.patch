@@ -1,8 +1,8 @@
 diff --git a/api/app/clients/specs/BaseClient.test.js b/api/app/clients/specs/BaseClient.test.js
-index 2d3fd9c4e75098d4e8069c229d21b925ca700cd8..70519e1527d8dc73b78e7577a203f4017719d2cc 100644
+index 238104ebb593e94d795aaca5b3af18fa512db0b9..1bc5dc41caca8352fa8b7e4e9f680fdcf9e0f8b8 100644
 --- a/api/app/clients/specs/BaseClient.test.js
 +++ b/api/app/clients/specs/BaseClient.test.js
-@@ -784,6 +784,41 @@ describe('BaseClient', () => {
+@@ -896,6 +896,41 @@ describe('BaseClient', () => {
    });
  
    describe('sendMessage', () => {
@@ -45,10 +45,10 @@ index 2d3fd9c4e75098d4e8069c229d21b925ca700cd8..70519e1527d8dc73b78e7577a203f401
        const expectedResult = expect.objectContaining({
          sender: TestClient.sender,
 diff --git a/api/app/clients/tools/util/handleTools.js b/api/app/clients/tools/util/handleTools.js
-index fa8c3cad2eca112799042d2a3f3081db887f19b5..a5b472483376b00a25700e147840ae55bc54b62b 100644
+index 379f51e92e6472a32aff2cb3e31f35c9240e11b5..6087720d54516d69f0d005eafbd4b0dc0f267fd8 100644
 --- a/api/app/clients/tools/util/handleTools.js
 +++ b/api/app/clients/tools/util/handleTools.js
-@@ -648,7 +648,7 @@ const loadTools = async ({
+@@ -759,7 +759,7 @@ const loadTools = async ({
          jobCreatedAt: options.jobCreatedAt,
          unattended: options.unattended,
          model: agent?.model ?? model,
@@ -58,67 +58,23 @@ index fa8c3cad2eca112799042d2a3f3081db887f19b5..a5b472483376b00a25700e147840ae55
      })),
    );
 diff --git a/api/server/controllers/agents/client.js b/api/server/controllers/agents/client.js
-index 7530df9c62437c7f16324c15fec600635571655a..ddeca0f47befc1d5925db93c3874eb7f6747f987 100644
+index b0cd7af0ebba896a367cc4e59bf6ea8603c177bb..0a0c5c2dd5b9b0e180a2f5231a98bb7d35950d0e 100644
 --- a/api/server/controllers/agents/client.js
 +++ b/api/server/controllers/agents/client.js
-@@ -5031,6 +5031,7 @@ class AgentClient extends BaseClient {
+@@ -4363,6 +4363,7 @@ class AgentClient extends BaseClient {
            activityPhase?.handlers(offsetHandlers) ??
            (activityLabel ? createAssistantPhaseStampingHandlers(offsetHandlers) : offsetHandlers);
-         const createRunPromise = createRun({
+         const loopPromise = createRunLoop({
 +          foregroundMcpImageRead: true,
-           scheduledMCPExecution: getScheduleMCPExecution(getMCPRequestContext(this.options.req)),
-           recordScheduledMCPDenial: createScheduledMCPPolicyRecorder(
-             getScheduleMCPExecution(getMCPRequestContext(this.options.req)),
-diff --git a/api/server/controllers/agents/openai.js b/api/server/controllers/agents/openai.js
-index 57c14212a805c90fb304fb49e94b904418580874..06d0798095e3c366ee474eb3e2c79c4abba24ef9 100644
---- a/api/server/controllers/agents/openai.js
-+++ b/api/server/controllers/agents/openai.js
-@@ -899,6 +899,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
-             requestBody: mcpRequestBody,
-             toolNames,
-             agent: ctx.agent ?? agent,
-+            mcpProvider: ctx.fileEncodingAgent?.provider,
-             signal: runSignal,
-             toolRegistry: ctx.toolRegistry,
-             callerCapabilityProjection,
-diff --git a/api/server/controllers/agents/responses.js b/api/server/controllers/agents/responses.js
-index 478fb9b605c1b57d0626b37da3f0397a3b01ca30..6caf57d7d4dd7e8b859c87e922b5771237974d09 100644
---- a/api/server/controllers/agents/responses.js
-+++ b/api/server/controllers/agents/responses.js
-@@ -1127,6 +1127,7 @@ const executeResponse = async (envelope, { req, res }) => {
-               requestBody: mcpRequestBody,
-               toolNames,
-               agent: ctx.agent ?? agent,
-+              mcpProvider: ctx.fileEncodingAgent?.provider,
-               signal: runSignal,
-               toolRegistry: ctx.toolRegistry,
-               callerCapabilityProjection,
-@@ -1360,6 +1361,7 @@ const executeResponse = async (envelope, { req, res }) => {
-               requestBody: mcpRequestBody,
-               toolNames,
-               agent: ctx.agent ?? agent,
-+              mcpProvider: ctx.fileEncodingAgent?.provider,
-               signal: runSignal,
-               toolRegistry: ctx.toolRegistry,
-               callerCapabilityProjection,
-diff --git a/api/server/services/Endpoints/agents/initialize.js b/api/server/services/Endpoints/agents/initialize.js
-index 7782b61ac1ee5da9711a37995cd58aa5933f01e1..cc1d05600d6e3de8a316ea1e539a4aa06bb10a97 100644
---- a/api/server/services/Endpoints/agents/initialize.js
-+++ b/api/server/services/Endpoints/agents/initialize.js
-@@ -502,6 +502,7 @@ const initializeClientWithProvider = async ({
-         requestBody: runtimeRequestBody,
-         toolNames,
-         agent: ctx.agent,
-+        mcpProvider: ctx.fileEncodingAgent?.provider,
-         runFileCodeExecutionContext: runFileBindings.getCodeExecutionContext(
-           agentId,
-           executionContext,
+           agentUsage: this.options.agentUsage,
+           sessionSpend,
+           onSkillPrimed: this.options.onSkillPrimed,
 diff --git a/api/server/services/Endpoints/agents/mcpImages.spec.js b/api/server/services/Endpoints/agents/mcpImages.spec.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48b9e2042c
+index 0000000000000000000000000000000000000000..5bf143b34384cffd7962ec5f0aee8319d3e34354
 --- /dev/null
 +++ b/api/server/services/Endpoints/agents/mcpImages.spec.js
-@@ -0,0 +1,1320 @@
+@@ -0,0 +1,1351 @@
 +const { createServer } = require('node:http');
 +const { once } = require('node:events');
 +const { createHash, randomUUID } = require('node:crypto');
@@ -150,6 +106,7 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +const { saveBase64Image } = require('~/server/services/Files/process');
 +const { createMCPTool } = require('~/server/services/MCP');
 +const { initializeClient } = require('./initialize');
++const { asTurn } = require('../../../../test/helpers/turn');
 +
 +jest.mock('~/config', () => ({
 +  ...jest.requireActual('~/config'),
@@ -413,7 +370,7 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +    serverConfig = { type: 'streamable-http', url: `${baseURL}/mcp` };
 +    const registry = new MCPServersRegistry(mongoose, ['127.0.0.1'], ['127.0.0.1'], async () => ({
 +      allowedDomains: ['127.0.0.1'],
-+      allowedAddresses: ['127.0.0.1'],
++      allowedAddresses: [new URL(baseURL).host],
 +      mcpApps: registry.getMCPAppsPolicy(),
 +      serverNames: ['synthetic'],
 +    }));
@@ -434,6 +391,7 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +    getMCPManager.mockReturnValue(manager);
 +    config = {
 +      endpoints: {
++        allowedAddresses: [new URL(baseURL).host],
 +        agents: {
 +          capabilities: ['tools'],
 +          toolApproval: { enabled: false },
@@ -455,7 +413,7 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +        ],
 +      },
 +      mcpConfig: { synthetic: serverConfig },
-+      mcpSettings: { allowedDomains: ['127.0.0.1'], allowedAddresses: ['127.0.0.1'] },
++      mcpSettings: { allowedDomains: ['127.0.0.1'], allowedAddresses: [new URL(baseURL).host] },
 +      summarization: { enabled: false },
 +      balance: { enabled: false },
 +      transactions: { enabled: false },
@@ -510,17 +468,20 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +    const sdkInfo = jest.spyOn(console, 'info').mockImplementation(() => {});
 +    const conversationId = randomUUID();
 +    const req = {
++      ...asTurn({ streamId: conversationId }),
 +      user: { id: new mongoose.Types.ObjectId().toString(), role: 'USER' },
 +      config,
 +      body: { conversationId, endpoint: 'agents' },
 +      resolvedConversation: null,
 +    };
 +    const res = { headersSent: true, writableEnded: false, write: jest.fn(), flush: jest.fn() };
++    const job = await GenerationJobManager.createJob(conversationId, req.user.id, conversationId, {
++      initialMetadata: { generationProtocolVersion: 2 },
++    });
++    const chunks = jest.spyOn(GenerationJobManager, 'emitChunk');
 +    const readCompletions = () =>
-+      res.write.mock.calls.flatMap(([frame]) => {
-+        const payload = frame.match(/^event: message\ndata: (.*)\n\n$/)?.[1];
-+        if (payload == null) return [];
-+        const { event, data } = JSON.parse(payload);
++      chunks.mock.calls.flatMap(([id, { event, data }]) => {
++        if (id !== conversationId) return [];
 +        const call = data?.result?.tool_call;
 +        return event === GraphEvents.ON_RUN_STEP_COMPLETED && call?.id === 'call_read'
 +          ? [call]
@@ -529,6 +490,9 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +    const { client, userMCPAuthMap } = await initializeClient({
 +      req,
 +      res,
++      signal: job.abortController.signal,
++      jobCreatedAt: job.createdAt,
++      checkpointNamespace: job.metadata.checkpointNamespace,
 +      endpointOption: {
 +        endpoint: 'agents',
 +        model_parameters: { model: responsesModel },
@@ -601,19 +565,18 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +    expect(JSON.stringify(bodies[0].input).includes(prompt)).toBe(true);
 +    expect(typeof ref).toBe('string');
 +    const images = bodies.map(imageParts);
++    // Ordinary images have an independent SDK budget. A read must also fit the remaining projection.
 +    const included = limit == null;
 +    expect(images.map((parts) => parts.length)).toEqual(
-+      included ? [0, 1, 0, 1, 0] : [0, 0, 0, 0, 0],
++      included ? [0, 1, 0, 1, 0] : [0, 1, 0, 0, 0],
 +    );
-+    if (included) {
-+      for (const index of [1, 3]) {
-+        expect(images[index][0].image_url === `data:image/png;base64,${png}`).toBe(true);
-+        expect(
-+          bodies[index].input.find(({ content }) => content?.includes(images[index][0]))?.role,
-+        ).toBe('user');
-+      }
-+      expect(outputOf(bodies[1], callId)).toContain(`[${ref}] (tool image 1)`);
++    for (const index of included ? [1, 3] : [1]) {
++      expect(images[index][0].image_url === `data:image/png;base64,${png}`).toBe(true);
++      expect(
++        bodies[index].input.find(({ content }) => content?.includes(images[index][0]))?.role,
++      ).toBe('user');
 +    }
++    expect(outputOf(bodies[1], callId)).toContain(`[${ref}] (tool image 1)`);
 +    expect(outputOf(bodies[2], callId)).toContain(`[${ref}] (use read_image to view)`);
 +    expect(receiptAtRequest).toBe('image_selected');
 +    expect(outputOf(bodies[3], 'call_read')).toBe(
@@ -643,7 +606,11 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +    expect(readCompletion.artifact).toBeUndefined();
 +    const persistedRead = client.contentParts.find((part) => part?.tool_call?.id === 'call_read');
 +    expect(persistedRead?.tool_call.output).toBe('image_selected');
-+    const clientPayload = JSON.stringify([res.write.mock.calls, client.contentParts]);
++    const clientPayload = JSON.stringify([
++      chunks.mock.calls,
++      res.write.mock.calls,
++      client.contentParts,
++    ]);
 +    expect({ image: clientPayload.includes(png), ref: clientPayload.includes(ref) }).toEqual({
 +      image: false,
 +      ref: false,
@@ -713,11 +680,11 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +        initialMetadata: { generationProtocolVersion: 2 },
 +      });
 +      const req = {
++        ...asTurn({ streamId: conversationId }),
 +        user: { id: userId, role: 'USER' },
 +        config,
 +        body: { conversationId, endpoint: 'agents' },
 +        resolvedConversation: null,
-+        _resumableStreamId: conversationId,
 +      };
 +      const openClient = async (isResume = false) => {
 +        const result = await initializeClient({
@@ -917,6 +884,7 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +      const responseMessageId = randomUUID();
 +      const toolEnd = jest.fn();
 +      const req = {
++        ...asTurn({ streamId: conversationId }),
 +        user: { id: new mongoose.Types.ObjectId().toString(), role: 'USER' },
 +        config,
 +        body: { conversationId, endpoint: 'agents' },
@@ -1336,11 +1304,27 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +  test.each([
 +    ['HTTP rejection', 'http_error', 400, OpenAI.BadRequestError],
 +    ['connection loss', 'connection_error', undefined, OpenAI.APIConnectionError],
++    ['SDK timeout', 'timeout', undefined, OpenAI.APIConnectionTimeoutError],
 +    ['caller abort', 'aborted', undefined, OpenAI.APIUserAbortError],
 +  ])('correlates a terminal %s with the sending attempt', async (_, outcome, status, errorType) => {
 +    jest.replaceProperty(process, 'env', { ...process.env, OPENAI_LOG: 'debug', PROXY: '' });
 +    const logs = captureDiagnostics();
-+    const openai = await createLoopbackClient();
++    const openai = await createLoopbackClient(outcome === 'timeout' ? { timeout: 500 } : {});
++    if (outcome === 'timeout') {
++      // Native fetch rejects with a DOMException from outside Jest's VM. OpenAI's
++      // castToError loses its name across realms. Keep the native signal and timer.
++      const transport = openai.fetch;
++      openai.fetch = async (...args) => {
++        try {
++          return await transport(...args);
++        } catch (error) {
++          if (error instanceof DOMException && !(error instanceof Error)) {
++            throw Object.assign(new Error(error.message), { name: error.name });
++          }
++          throw error;
++        }
++      };
++    }
 +    const controller = new AbortController();
 +    const requestId = randomUUID();
 +    const cancelRequestId = randomUUID();
@@ -1351,7 +1335,7 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +        tenantStorage.run({ requestId: cancelRequestId }, () => {
 +          controller.abort(new Error('synthetic-abort-private'));
 +        });
-+      } else {
++      } else if (outcome !== 'timeout') {
 +        req.socket.destroy();
 +      }
 +    };
@@ -1362,6 +1346,7 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +        openai.responses.create(body, { signal: controller.signal }),
 +      ),
 +    ).rejects.toBeInstanceOf(errorType);
++    await setImmediate();
 +    expect(requests).toHaveLength(1);
 +    expect(logs.requests).toHaveLength(1);
 +    expect(logs.requests[0].stream).toBe(false);
@@ -1431,7 +1416,9 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +      'openai',
 +    ]);
 +    expect(unknown.status).toBe('success');
-+    expect(unknown.content === photoText).toBe(true);
++    expect(unknown.content).toBe(
++      `${photoText}\n\nImage (image/png): ${pngBytes.length} bytes of image data (omitted from text)`,
++    );
 +    expect(unknown.artifact.content.map(({ type }) => type)).toEqual([]);
 +    expect(unknown.artifact.imageAttachments?.length).toBe(1);
 +    expect(native.status).toBe('success');
@@ -1440,10 +1427,10 @@ index 0000000000000000000000000000000000000000..af28010bf05a3bd9cd5a9e73f54a2a48
 +  });
 +});
 diff --git a/api/server/services/MCP.js b/api/server/services/MCP.js
-index 4ac0606158813893533eb8e47ee68c2bdceba7c0..8e033eb8037b641df386fc7643223df88ed2ec7f 100644
+index d6f775d3d5d0e9b1456b0409f8b67411dcd8a32c..7f1f354fc2201783b18f5dba6361534656c67fca 100644
 --- a/api/server/services/MCP.js
 +++ b/api/server/services/MCP.js
-@@ -1378,6 +1378,7 @@ function createToolInstance({
+@@ -1192,6 +1192,7 @@ function createToolInstance({
            /** The upstream server never sees stripped names — a key that dropped
             *  a redundant server-name prefix calls the ORIGINAL tool. */
            toolName: serverToolName,
@@ -1452,10 +1439,10 @@ index 4ac0606158813893533eb8e47ee68c2bdceba7c0..8e033eb8037b641df386fc7643223df8
            toolArguments,
            options: {
 diff --git a/api/server/services/MCP.spec.js b/api/server/services/MCP.spec.js
-index f2482aac37fafb7051acb7a6df152c85f7d60d3c..69a37f7598c291304a851649e8e70b189f2faa44 100644
+index 4db00f609caf88639e48eaf4542664b2f424e87c..074ad4edeae8dcde40ea2091bbb2b4c6c090c48f 100644
 --- a/api/server/services/MCP.spec.js
 +++ b/api/server/services/MCP.spec.js
-@@ -109,6 +109,16 @@ jest.mock('./OboPolicyService', () => ({
+@@ -110,6 +110,16 @@ jest.mock('./OboPolicyService', () => ({
    createOboTrustChecker: jest.fn(() => jest.fn()),
  }));
  
@@ -1472,7 +1459,7 @@ index f2482aac37fafb7051acb7a6df152c85f7d60d3c..69a37f7598c291304a851649e8e70b18
  describe('tests for the new helper functions used by the MCP connection status endpoints', () => {
    let mockGetMCPManager;
    let mockGetFlowStateManager;
-@@ -1643,6 +1653,191 @@ describe('User parameter passing tests', () => {
+@@ -1749,6 +1759,195 @@ describe('User parameter passing tests', () => {
    });
  
    describe('createMCPTool', () => {
@@ -1629,7 +1616,11 @@ index f2482aac37fafb7051acb7a6df152c85f7d60d3c..69a37f7598c291304a851649e8e70b18
 +            expect(outputs[0].artifact?.content).toEqual([]);
 +            expect(outputs[0].artifact?.imageAttachments).toHaveLength(1);
 +          }
-+          expect(outputs[0].content === text).toBe(true);
++          expect(outputs[0].content).toBe(
++            expectedProvider === 'openai' || expectedProvider === 'anthropic'
++              ? text
++              : `${text}\n\nImage (image/jpeg): ${bytes.length} bytes of image data (omitted from text)`,
++          );
 +          expect(outputs[0].status).toBe(isError ? 'error' : 'success');
 +          expect(artifactPromises.length).toBe(1);
 +          const attachments = await Promise.all(artifactPromises);
@@ -1661,14 +1652,14 @@ index f2482aac37fafb7051acb7a6df152c85f7d60d3c..69a37f7598c291304a851649e8e70b18
 +      );
 +    });
 +
-     it('preserves the full MCP tuple for the Assistants required-action sink', async () => {
-       const mockUser = { id: 'assistants-app-user', role: 'USER' };
-       const mockRes = { write: jest.fn(), flush: jest.fn() };
+     it("passes the endpoint's accepted image input types to the MCP call", async () => {
+       const imageInputMimeTypes = ['image/png', 'image/jpeg'];
+       const callTool = jest.fn().mockResolvedValue(['ok', undefined]);
 diff --git a/api/server/services/ToolService.js b/api/server/services/ToolService.js
-index 76a6bf903620e9c864b41443f5b2653cf3cba9be..a72e33015d7dfa1f3f0389f53e146f36bfc3d9e6 100644
+index 138778c733a3ac73e02bd38a0493e524cd3dfe43..1525df79a03f42975ba8e47cb1901c304a2c8a87 100644
 --- a/api/server/services/ToolService.js
 +++ b/api/server/services/ToolService.js
-@@ -2102,6 +2102,7 @@ async function loadAgentTools({
+@@ -1709,6 +1709,7 @@ async function loadAgentTools({
   * @param {ServerResponse} params.res - The response object
   * @param {AbortSignal} [params.signal] - Abort signal
   * @param {Object} params.agent - The agent object
@@ -1676,27 +1667,27 @@ index 76a6bf903620e9c864b41443f5b2653cf3cba9be..a72e33015d7dfa1f3f0389f53e146f36
   * @param {import('@librechat/api').RequestBody} [params.requestBody] - Normalized MCP body
   * @param {string} [params.agentResourceType] - Permission resource type for the authorized agent route
   * @param {string[]} params.toolNames - Names of tools to load
-@@ -2125,6 +2126,7 @@ async function loadToolsForExecution({
+@@ -1733,6 +1734,7 @@ async function loadToolsForExecution({
    res,
    signal,
    agent,
 +  mcpProvider,
    requestBody,
    agentResourceType,
-   toolNames,
-@@ -2467,6 +2469,7 @@ async function loadToolsForExecution({
+   toolNames: requestedToolNames,
+@@ -2090,6 +2092,7 @@ async function loadToolsForExecution({
          res,
          requestBody: runtimeRequestBody,
          agentResourceType,
-+        mcpProvider,
++        mcpProvider: mcpProvider ?? provisionContext?.fileEncodingAgent?.provider,
          jobCreatedAt,
+         artifactChannel,
          unattended,
-         tool_resources,
 diff --git a/packages/api/src/agents/handlers.ts b/packages/api/src/agents/handlers.ts
-index 7516804d063362da0376b59c28007d40f312fd7d..0724c42e665ffe4b232ebbe3a8b5f30681301ed8 100644
+index 59c655ed5857cb152ca3b7e2d7ac0b82e0ff1326..4c3a5d36c8d9b7feba72626143fafbac56f9315b 100644
 --- a/packages/api/src/agents/handlers.ts
 +++ b/packages/api/src/agents/handlers.ts
-@@ -162,6 +162,7 @@ import { parseFrontmatter } from '../skills/import';
+@@ -214,6 +214,7 @@ import { TOOL_NOT_SELECTED } from '~/tools/scope';
  import { HostEditError } from './files/matching';
  import { AuthoredSkillState } from './authored';
  import { cleanCodeToolOutput } from './cleanup';
@@ -1704,7 +1695,7 @@ index 7516804d063362da0376b59c28007d40f312fd7d..0724c42e665ffe4b232ebbe3a8b5f306
  import { primeSkillFiles } from './skillFiles';
  import { instrumentPtcToolMap } from './ptc';
  import { markSandboxReady } from './prewarm';
-@@ -7836,6 +7837,19 @@ export function createToolExecuteHandler(handlerOptions: ToolExecuteOptions): Ev
+@@ -8448,6 +8449,19 @@ export function createToolExecuteHandler(handlerOptions: ToolExecuteOptions): Ev
                        );
                      }
  
@@ -1723,43 +1714,43 @@ index 7516804d063362da0376b59c28007d40f312fd7d..0724c42e665ffe4b232ebbe3a8b5f306
 +
                      return {
                        toolCallId: tc.id,
-                       content: cleanedContent,
+                       content: outputContent,
 diff --git a/packages/api/src/agents/run.ts b/packages/api/src/agents/run.ts
-index 1e50a4c50ff503b39ca73cf67e72f95d082df54f..1d928eadf3c67928556d7ccea4617bae5787acd8 100644
+index 77040ccbe106c7d7030674d845fd029777b66d64..9592b07ad8db5c11c081fcf399022ec6f2518204 100644
 --- a/packages/api/src/agents/run.ts
 +++ b/packages/api/src/agents/run.ts
-@@ -149,6 +149,7 @@ import { buildHITLRunWiring } from '~/agents/hitl/runtime';
- import { buildLangfuseConfig } from '~/langfuse/config';
- import { getCustomEndpointConfig } from '~/app/config';
+@@ -271,6 +271,7 @@ import { getToolDispatch } from './turnContext/tools';
+ import { applySessionSpend } from './sessions/budget';
+ import { getSafeErrorMetadata } from '~/utils/errors';
  import { applyTestRunHook } from '~/agents/testHook';
 +import { isAdmittedMCPImage } from '~/mcp/parsers';
  import { frameDynamicInstructions } from './tail';
- import { isUserProvided } from '~/utils/common';
- 
-@@ -2323,6 +2324,7 @@ export async function createRun({
+ import { getToolNameAliases } from '~/mcp/alias';
+ import { skillPrimeBody } from './skills';
+@@ -3808,6 +3809,7 @@ export async function createRun({
    toolApprovalAllows,
    toolInputValidationErrors,
    sessionStartSource,
 +  foregroundMcpImageRead = false,
    loadSdkRuntime,
-   sdkResumeState,
-   streaming = true,
-@@ -2477,6 +2479,7 @@ export async function createRun({
-   recordScheduledMCPDenial?: (error: ScheduledMCPPolicyError) => Promise<boolean>;
+   sdkModelHost,
+   sdkFiles,
+@@ -4011,6 +4013,7 @@ export async function createRun({
+   recordGrantDenial?: (error: RunGrantPolicyError) => Promise<boolean>;
    /** Plugin-hook SessionStart lifecycle source: 'startup' (default) or 'resume' on HITL-rebuild paths. */
    sessionStartSource?: string;
 +  foregroundMcpImageRead?: boolean;
    /** Request-scoped tool input failures consumed by the completion handler. */
    toolInputValidationErrors?: Map<string, ToolInputValidationError>;
    loadSdkRuntime?: SdkAgentRuntimeLoader;
-@@ -3229,6 +3232,25 @@ export async function createRun({
+@@ -5356,6 +5359,27 @@ export async function createRun({
      runId: resolvedRunId,
      graphConfig,
      tokenCounter,
 +    ...(foregroundMcpImageRead &&
 +      agentsEndpointConfig?.mcpImageRead === true &&
 +      registration == null &&
-+      scheduledMCPExecution == null &&
++      grantExecution == null &&
 +      sdkResumeState == null &&
 +      !eventActorCheckpointing &&
 +      sessionStartSource !== 'resume' &&
@@ -1770,37 +1761,43 @@ index 1e50a4c50ff503b39ca73cf67e72f95d082df54f..1d928eadf3c67928556d7ccea4617bae
 +        isTrustedToolImage: (block: object, callId: string) =>
 +          isAdmittedMCPImage(block, callId, agents[0].id, resolvedRunId),
 +        ...(asksUserQuestions &&
-+          !hitl && {
++          !hitl &&
++          !childrenAsk &&
++          !a2aChildHost.canAsk && {
 +            allowToolImageReadWithCheckpointer: true,
 +            interruptingToolNames: [ASK_USER_QUESTION_TOOL_NAME],
 +          }),
 +      }),
      customHandlers: runHandlers,
-     initialSessions,
-     calibrationRatio,
+     ...(protection != null && { providerTextProtection: protection }),
+     ...(toolProtection != null && { toolResultProtection: toolProtection }),
 diff --git a/packages/api/src/endpoints/openai/config.ts b/packages/api/src/endpoints/openai/config.ts
-index e7fcf7c7aeb3bc17701f109d90e883de98b1883a..12bdf592cb3f0fd95023f8bc33f61980c2bda758 100644
+index fa3f37b115e9a22898e6f17c6d307942468d84ab..5cd1cfaa69029cfd6a1f1a37cf4b3acce4004d27 100644
 --- a/packages/api/src/endpoints/openai/config.ts
 +++ b/packages/api/src/endpoints/openai/config.ts
-@@ -1,8 +1,17 @@
+@@ -1,13 +1,21 @@
  import { Providers } from '@librechat/agents';
-+import { addAbortListener } from 'node:events';
-+import { AsyncResource } from 'node:async_hooks';
 +import { logger } from '@librechat/data-schemas';
++import { AsyncLocalStorage } from 'node:async_hooks';
  import { Agent, fetch as undiciFetch } from 'undici';
  import { KnownEndpoints, EModelEndpoint, ReasoningParameterFormat } from 'librechat-data-provider';
  import type { Dispatcher } from 'undici';
 +import type { ImageLogEntry } from '~/utils/imageDiagnostics';
  import type * as t from '~/types';
+ import {
+   getGoogleConfig,
+   capGoogleMaxOutputTokens,
+   stripGeminiFlashBlockedParams,
+ } from '~/endpoints/google/llm';
 +import {
 +  imageLogIdentifier,
 +  keepRecentImage,
 +  scheduleImageDiagnostics,
 +} from '~/utils/imageDiagnostics';
- import { getOpenAILLMConfig, extractDefaultParams, removeReasoningPayload } from './llm';
- import { getGoogleConfig, stripGeminiFlashBlockedParams } from '~/endpoints/google/llm';
- import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
-@@ -16,8 +25,218 @@ import { mergeHeaders } from '~/utils/headers';
+ import {
+   createSSRFSafeAgents,
+   createSSRFSafeProxyFetch,
+@@ -26,8 +34,229 @@ import { createFetch } from '~/utils/generators';
  type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
  type FetchOptions = RequestInit & { dispatcher?: Dispatcher };
  type OpenAIConfiguration = NonNullable<t.OpenAIConfiguration>;
@@ -1825,7 +1822,7 @@ index e7fcf7c7aeb3bc17701f109d90e883de98b1883a..12bdf592cb3f0fd95023f8bc33f61980
 +  stream?: boolean;
 +};
 +type OpenAIRequestLogDetails = {
-+  options?: { method?: string; path?: string; body?: ResponsesRequestBody; signal?: AbortSignal };
++  options?: { method?: string; path?: string };
 +  retryOf?: string;
 +  status?: number;
 +  durationMs?: number;
@@ -1940,26 +1937,51 @@ index e7fcf7c7aeb3bc17701f109d90e883de98b1883a..12bdf592cb3f0fd95023f8bc33f61980
 +  }
 +}
 +
-+function createResponsesRequestLogger(): NonNullable<OpenAIConfiguration['logger']> {
-+  // Only send events carry the logical API path. Track their IDs until the SDK reports an outcome.
-+  const attempts = new Map<string, Disposable | undefined>();
++// OpenAI 7 redacts request bodies and signals before invoking its logger. Carry only
++// the per-attempt identifiers to the configured transport, including concurrent sends.
++const sending = new AsyncLocalStorage<{ id: string; retryOf?: string } | undefined>();
++
++function observeResponses(config: OpenAIConfiguration): void {
++  const transport = config.fetch ?? globalThis.fetch;
++  const attempts = new Set<string>();
 +  const finish = (
 +    id: string,
 +    fields: { outcome: string; retrying: boolean; status?: number; duration_ms?: number },
 +  ): void => {
-+    const abortListener = attempts.get(id);
-+    if (!attempts.delete(id)) {
-+      return;
-+    }
++    if (!attempts.delete(id)) return;
 +    try {
-+      abortListener?.[Symbol.dispose]();
 +      logger.info('openai.responses.http_attempt', { sdk_request_log_id: id, ...fields });
 +    } catch {
 +      // Diagnostic failures must not interrupt the SDK or cancellation.
 +    }
 +  };
-+
-+  return {
++  config.fetch = async (url, init) => {
++    const attempt = sending.getStore();
++    if (!attempt) return transport(url, init);
++    sending.enterWith(undefined);
++    const { id, retryOf } = attempt;
++    const start = performance.now();
++    attempts.add(id);
++    try {
++      if (typeof init?.body === 'string') logResponsesRequest(JSON.parse(init.body), id, retryOf);
++    } catch {
++      // Never forward the wire payload or parsing errors to the logger.
++    }
++    try {
++      return await transport(url, init);
++    } catch (error) {
++      // SDK timeouts and caller cancellation both abort the transport. Give the SDK
++      // a turn to report a timeout first. Only caller cancellation has no SDK event.
++      if (init?.signal?.aborted) {
++        const duration = Math.round(performance.now() - start);
++        setImmediate(() =>
++          finish(id, { outcome: 'aborted', retrying: false, duration_ms: duration }),
++        );
++      }
++      throw error;
++    }
++  };
++  config.logger = {
 +    // The SDK's other messages can include URLs, headers, and bodies.
 +    error: () => {},
 +    warn: () => {},
@@ -1974,25 +1996,11 @@ index e7fcf7c7aeb3bc17701f109d90e883de98b1883a..12bdf592cb3f0fd95023f8bc33f61980
 +      try {
 +        if (event === 'sending request') {
 +          const options = details?.options;
-+          if (options?.method !== 'post' || options.path !== '/responses') {
-+            return;
-+          }
-+          const start = performance.now();
-+          // The SDK omits caller aborts. Keep the sending context if another request cancels it.
-+          const abortListener =
-+            options.signal &&
-+            addAbortListener(
-+              options.signal,
-+              AsyncResource.bind(() => {
-+                finish(id, {
-+                  outcome: 'aborted',
-+                  retrying: false,
-+                  duration_ms: Math.round(performance.now() - start),
-+                });
-+              }),
-+            );
-+          attempts.set(id, abortListener);
-+          logResponsesRequest(options.body, id, details?.retryOf);
++          sending.enterWith(
++            options?.method === 'post' && options.path === '/responses'
++              ? { id, retryOf: details?.retryOf }
++              : undefined,
++          );
 +          return;
 +        }
 +        const result = sdkAttemptOutcome(event);
@@ -2019,21 +2027,19 @@ index e7fcf7c7aeb3bc17701f109d90e883de98b1883a..12bdf592cb3f0fd95023f8bc33f61980
  
  function includesOpenRouter(value?: string | null): boolean {
    return typeof value === 'string' && value.toLowerCase().includes(KnownEndpoints.openrouter);
-@@ -242,6 +461,9 @@ export function getOpenAIConfig(
+@@ -404,6 +633,7 @@ export function getOpenAIConfig(
+     }
    }
  
-   const configOptions: t.OpenAIConfiguration = {};
-+  if (process.env.OPENAI_LOG === 'debug') {
-+    configOptions.logger = createResponsesRequestLogger();
-+  }
-   if (baseURL) {
-     configOptions.baseURL = baseURL;
-   }
++  if (process.env.OPENAI_LOG === 'debug') observeResponses(configOptions);
+   rememberOpenAITransport(configOptions, {
+     baseURL: configOptions.baseURL,
+     proxy: storedTransport?.proxy ?? guardedAzureProxy ?? proxy,
 diff --git a/packages/api/src/mcp/MCPManager.ts b/packages/api/src/mcp/MCPManager.ts
-index 1923817da41e62a3ba92f181b0e3bddfdd5ac382..5697e300b3e95b0134a6a50d70e9ea59ae916d4a 100644
+index a132e28ca559f9570ccb4ca0d149f498d7074cfb..faa494b24e55a71a88cfd976d52916801070ee38 100644
 --- a/packages/api/src/mcp/MCPManager.ts
 +++ b/packages/api/src/mcp/MCPManager.ts
-@@ -1526,6 +1526,7 @@ Please follow these instructions when using tools from the respective MCP server
+@@ -1816,6 +1816,7 @@ export class MCPManager extends UserConnectionManager {
      serverName,
      serverConfig: providedConfig,
      toolName,
@@ -2041,7 +2047,7 @@ index 1923817da41e62a3ba92f181b0e3bddfdd5ac382..5697e300b3e95b0134a6a50d70e9ea59
      provider,
      toolArguments,
      options,
-@@ -1557,6 +1558,7 @@ Please follow these instructions when using tools from the respective MCP server
+@@ -1859,6 +1860,7 @@ export class MCPManager extends UserConnectionManager {
      /** Pre-resolved config from tool creation context — avoids readThrough TTL and cross-tenant issues */
      serverConfig?: t.ParsedServerConfig;
      toolName: string;
@@ -2049,8 +2055,8 @@ index 1923817da41e62a3ba92f181b0e3bddfdd5ac382..5697e300b3e95b0134a6a50d70e9ea59
      provider: t.Provider;
      toolArguments?: Record<string, unknown>;
      options?: RequestOptions;
-@@ -2284,21 +2286,20 @@ Please follow these instructions when using tools from the respective MCP server
-         }
+@@ -2656,29 +2658,23 @@ export class MCPManager extends UserConnectionManager {
+             : undefined;
  
          return markMCPToolResultError(
 -          formatToolContent(
@@ -2060,6 +2066,9 @@ index 1923817da41e62a3ba92f181b0e3bddfdd5ac382..5697e300b3e95b0134a6a50d70e9ea59
 +          formatToolContent(toolResult, provider, {
 +            toolName,
 +            toolCallId,
++            imageInputMimeTypes,
++            fileTransfers,
++            sandboxDirectory,
 +            mcpApps: admittedMCPApps,
 +            ...(appCompatible
                ? {
@@ -2068,10 +2077,18 @@ index 1923817da41e62a3ba92f181b0e3bddfdd5ac382..5697e300b3e95b0134a6a50d70e9ea59
                    resourceUri: resourceMeta?.uri,
                    resolvedAppResource,
                    serverBinding,
-                   toolArgs: toolArguments,
+                   toolArgs: effectiveArguments,
 -                  mcpApps: admittedMCPApps,
+-                  imageInputMimeTypes,
+-                  fileTransfers,
+-                  sandboxDirectory,
                  }
--              : { mcpApps: admittedMCPApps },
+-              : {
+-                  mcpApps: admittedMCPApps,
+-                  imageInputMimeTypes,
+-                  fileTransfers,
+-                  sandboxDirectory,
+-                },
 -          ),
 +              : {}),
 +          }),
@@ -2079,14 +2096,16 @@ index 1923817da41e62a3ba92f181b0e3bddfdd5ac382..5697e300b3e95b0134a6a50d70e9ea59
          );
        } catch (error) {
 diff --git a/packages/api/src/mcp/__tests__/parsers.test.ts b/packages/api/src/mcp/__tests__/parsers.test.ts
-index a2955ef7c8b6d5fed3b722d5c6b0570f280a46a1..5fde51df2b7bda02bbc5f38e8ae3e7da30a68769 100644
+index 54fc4a106ada1661a19414c441ae0c8545c6a4c9..f8cd8f2810f9ba08c9bf9249aa18f3cf066da0ab 100644
 --- a/packages/api/src/mcp/__tests__/parsers.test.ts
 +++ b/packages/api/src/mcp/__tests__/parsers.test.ts
-@@ -1,8 +1,12 @@
+@@ -1,10 +1,14 @@
 +import sharp from 'sharp';
 +import { createHash } from 'node:crypto';
+ import { isGoogleLike, projectArtifactPayload } from '@librechat/agents';
  import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
  import { isMcpAppMimeType, MCP_APP_MIME_TYPE } from 'librechat-data-provider';
+ import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
  import type * as t from '../types';
  import {
 +  admitMCPImages,
@@ -2095,36 +2114,7 @@ index a2955ef7c8b6d5fed3b722d5c6b0570f280a46a1..5fde51df2b7bda02bbc5f38e8ae3e7da
    isRenderableUiResource,
    selectResolvedAppResource,
    DEFAULT_MCP_IMAGE_DATA_MAX_BYTES,
-@@ -39,7 +43,7 @@ describe('formatToolContent', () => {
-       expect(artifacts).toBeUndefined();
-     });
- 
--    it('should preserve the image payload in the string for unrecognized providers', () => {
-+    it('should preserve the image as a display attachment for unrecognized providers', () => {
-       const result: t.MCPToolCallResponse = {
-         content: [{ type: 'image', data: 'iVBORw0KGgoAAAA...', mimeType: 'image/png' }],
-       };
-@@ -52,8 +56,8 @@ describe('formatToolContent', () => {
-           { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAA...' } },
-         ],
-       });
--      expect(content).toContain('iVBORw0KGgoAAAA...');
--      expect(content).toContain('image/png');
-+      expect(content).not.toContain('iVBORw0KGgoAAAA...');
-+      expect(content).toBe('');
-     });
-   });
- 
-@@ -79,7 +83,7 @@ describe('formatToolContent', () => {
-         };
-         const [content, artifacts] = formatToolContent(result, provider as t.Provider);
-         expect(content).toContain('Partial result');
--        expect(content).toContain('data:IMAGE/PNG;base64,aW1hZ2U=');
-+        expect(content).not.toContain('data:IMAGE/PNG;base64,aW1hZ2U=');
-         expect(artifacts?.content).toEqual([]);
-         expect(artifacts?.imageAttachments).toEqual(
-           [
-@@ -95,6 +99,198 @@ describe('formatToolContent', () => {
+@@ -308,6 +312,201 @@ describe('formatToolContent', () => {
      );
    });
  
@@ -2227,6 +2217,9 @@ index a2955ef7c8b6d5fed3b722d5c6b0570f280a46a1..5fde51df2b7bda02bbc5f38e8ae3e7da
 +    }
 +
 +    describe.each(providers)('provider %s', (provider) => {
++      const imageDescription = (image: t.ImageContent) =>
++        `Image (${image.mimeType}): ${Buffer.from(image.data, 'base64').length} bytes of image data (omitted from text)`;
++      const displayOnly = provider === 'unknown' || provider == null;
 +      it.each([false, true])('preserves canonical metadata and JPEG (isError=%s)', (isError) => {
 +        const result = CallToolResultSchema.parse({
 +          structuredContent: metadata,
@@ -2236,15 +2229,15 @@ index a2955ef7c8b6d5fed3b722d5c6b0570f280a46a1..5fde51df2b7bda02bbc5f38e8ae3e7da
 +        const before = JSON.stringify(result);
 +        const [content, artifacts] = formatToolContent(result, provider as t.Provider);
 +        checkImages(artifacts, [0]);
-+        expect(content === text).toBe(true);
++        expect(content).toBe(displayOnly ? `${text}\n\n${imageDescription(images[0])}` : text);
 +        expect(images.some((image) => content.includes(image.data))).toBe(false);
 +        expect(JSON.stringify(result) === before).toBe(true);
 +      });
 +
 +      it('keeps multiple image MIME types and order', () => {
 +        const [content, artifacts] = formatToolContent({ content: images }, provider as t.Provider);
++        expect(content).toBe(displayOnly ? images.map(imageDescription).join('\n\n') : '');
 +        checkImages(artifacts, [0, 1, 2]);
-+        expect(content.length).toBe(0);
 +      });
 +
 +      it.each(['ordinary', 'legacy-ui', 'declared-app'] as const)(
@@ -2323,7 +2316,7 @@ index a2955ef7c8b6d5fed3b722d5c6b0570f280a46a1..5fde51df2b7bda02bbc5f38e8ae3e7da
    describe('recognized providers', () => {
      const allProviders: t.Provider[] = [
        'google',
-@@ -248,7 +444,7 @@ describe('formatToolContent', () => {
+@@ -516,7 +715,7 @@ describe('formatToolContent', () => {
        });
      });
  
@@ -2332,41 +2325,14 @@ index a2955ef7c8b6d5fed3b722d5c6b0570f280a46a1..5fde51df2b7bda02bbc5f38e8ae3e7da
        process.env.MCP_IMAGE_DATA_MAX_BYTES = '3';
        const result: t.MCPToolCallResponse = {
          content: [{ type: 'image', data: 'QUJDRA==', mimeType: 'image/png' }],
-@@ -1385,7 +1581,7 @@ describe('formatToolContent', () => {
-       expect(artifacts?.ui_resources).toBeUndefined();
-       expect(artifacts?.content).toEqual([]);
-       expect(artifacts?.imageAttachments).toHaveLength(1);
--      expect(content).toContain('base64data');
-+      expect(content).not.toContain('base64data');
-     });
- 
-     it('keeps bounded standalone images in model output beside a legacy UI attachment', () => {
-@@ -1402,7 +1598,7 @@ describe('formatToolContent', () => {
-       const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider);
- 
-       const resource = artifacts?.ui_resources?.data?.[0];
--      expect(content).toContain('base64data');
-+      expect(content).not.toContain('base64data');
-       expect(content).toContain(`UI Resource Marker: \\ui{${resource?.resourceId}}`);
-       expect(content.split(`UI Resource Marker: \\ui{${resource?.resourceId}}`)).toHaveLength(2);
-       expect(artifacts?.content).toEqual([]);
-@@ -1426,7 +1622,7 @@ describe('formatToolContent', () => {
- 
-       const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider);
- 
--      expect(content).toContain('data:image/png;base64,aW1hZ2U=');
-+      expect(content).not.toContain('data:image/png;base64,aW1hZ2U=');
-       expect(artifacts?.content).toEqual([]);
-       expect(artifacts?.imageAttachments).toHaveLength(1);
-       expect(artifacts?.ui_resources?.data).toHaveLength(1);
 diff --git a/packages/api/src/mcp/parsers.ts b/packages/api/src/mcp/parsers.ts
-index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc50628bc0a 100644
+index 172cd4b86216fd669eeb164a08a73659d1d019a3..088aacdcf58e06bc4158a0412b78656eb0dd95d0 100644
 --- a/packages/api/src/mcp/parsers.ts
 +++ b/packages/api/src/mcp/parsers.ts
-@@ -9,10 +9,43 @@ import {
-   resolveMCPUIResourceMimeType,
+@@ -10,11 +10,44 @@ import {
  } from 'librechat-data-provider';
- import type { UIResource, TMCPAppsPolicy } from 'librechat-data-provider';
+ import type { TFile, UIResource, TMCPAppsPolicy } from 'librechat-data-provider';
+ import type { MCPResourceTransferOutcome } from './fileTransfer';
 +import type { ImageLogEntry } from '~/utils/imageDiagnostics';
  import type * as t from './types';
 +import {
@@ -2374,6 +2340,7 @@ index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc5
 +  keepRecentImage,
 +  scheduleImageDiagnostics,
 +} from '~/utils/imageDiagnostics';
+ import { formatMCPTransferOutcome } from './fileTransfer';
 +import { sniffImageMimeType } from '~/files/mime';
  
  export const DEFAULT_MCP_IMAGE_DATA_MAX_BYTES: number = 10 * 1024 * 1024;
@@ -2407,28 +2374,15 @@ index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc5
  function generateResourceId(text: string): string {
    return crypto.createHash('sha256').update(text).digest('hex').substring(0, 10);
  }
-@@ -268,9 +301,6 @@ function parseAsString(result: t.MCPToolCallResponse): string {
-           const body = readResourceBody(item.resource);
-           if (body.text) {
-             resourceText.push(body.text);
--          } else if (body.image) {
--            assertImageDataWithinLimit(body.image);
--            resourceText.push(`data:${body.image.mimeType};base64,${body.image.data}`);
-           } else if (body.binaryBytes != null) {
-             resourceText.push(describeBinaryResource(body.binaryBytes));
-           }
-@@ -283,8 +313,9 @@ function parseAsString(result: t.MCPToolCallResponse): string {
+@@ -400,6 +433,7 @@ function parseAsString(
          }
          return resourceText.join('\n');
        }
 +      // The image handler attaches the payload separately from the model text.
        if (isImageContent(item)) {
--        assertImageDataWithinLimit(item);
-+        return '';
-       }
-       return JSON.stringify(item, null, 2);
-     })
-@@ -331,6 +362,7 @@ export function formatToolContent(
+         assertImageDataWithinLimit(item);
+         return describeImageForText(item);
+@@ -449,6 +483,7 @@ export function formatToolContent(
    metadata?: {
      serverName?: string;
      toolName?: string;
@@ -2436,7 +2390,7 @@ index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc5
      resourceUri?: string;
      resolvedAppResource?: t.ResourceContents;
      serverBinding?: string;
-@@ -355,6 +387,12 @@ export function formatToolContent(
+@@ -483,6 +518,12 @@ export function formatToolContent(
    }
  
    const imageUrls: t.FormattedContent[] = [];
@@ -2447,12 +2401,12 @@ index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc5
 +      ? []
 +      : undefined;
    const uiResources: UIResource[] = [];
+   const mcpFiles: TFile[] = [];
    let placementMarkerCount = 0;
-   // Assistants submits only this string; keep its bounded conversion independent from host UI data.
-@@ -368,10 +406,24 @@ export function formatToolContent(
- 
-   const collectImage = (item: t.ImageContent): void => {
-     assertImageDataWithinLimit(item);
+@@ -503,10 +544,24 @@ export function formatToolContent(
+       normalizedMime && normalizedMime !== item.mimeType
+         ? { ...item, mimeType: normalizedMime }
+         : item;
 +    if (imageDiagnostics) {
 +      keepRecentImage(imageDiagnostics, {
 +        image: { data: item.data, mimeType: item.mimeType },
@@ -2460,7 +2414,7 @@ index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc5
 +      });
 +    }
      const formatter = imageFormatters.default as t.ImageFormatter;
-     const formattedImage = formatter(item);
+     const formattedImage = formatter(formattedInput);
      if (formattedImage.type === 'image_url') {
        imageUrls.push(formattedImage);
 +      if (
@@ -2474,7 +2428,7 @@ index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc5
      }
    };
  
-@@ -594,5 +646,16 @@ UI Resource Markers Available:
+@@ -759,6 +814,17 @@ UI Resource Markers Available:
      };
    }
  
@@ -2489,8 +2443,9 @@ index 5ed8cd9e110ae889e4721974792fb0b4d30d422f..98cbf2c83d79d70567feadb9a59f2cc5
 +      // Image diagnostics never change the formatted tool result.
 +    }
 +  }
-   return [currentTextBlock || (artifacts !== undefined ? '' : '(No response)'), artifacts];
- }
+   return [
+     currentTextBlock ||
+       stringifyStructuredContent(result) ||
 diff --git a/packages/api/src/utils/imageDiagnostics.ts b/packages/api/src/utils/imageDiagnostics.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..21a54ffd78ed106bc3a2966b0704e4fdb41fcb70
@@ -2682,10 +2637,10 @@ index 0000000000000000000000000000000000000000..21a54ffd78ed106bc3a2966b0704e4fd
 +  });
 +}
 diff --git a/packages/data-provider/src/config.ts b/packages/data-provider/src/config.ts
-index a55408cc00992a206e1eea1b789a874ce612b30b..5efc3b70767fb9c0c74ba790784c1743ddd6c5d3 100644
+index f73482569aa1bc701d338b07201c5af1eafd3bf6..57ee3328e6dddf16f47bd029d2bcfb7f9dc79b0d 100644
 --- a/packages/data-provider/src/config.ts
 +++ b/packages/data-provider/src/config.ts
-@@ -2046,6 +2046,8 @@ export const agentsEndpointSchema = baseEndpointSchema
+@@ -2920,6 +2920,8 @@ export const agentsEndpointSchema = baseEndpointSchema
         * disables the guard for that tool only. Merged over LibreChat's shipped default of
         * `{ create_file: 131072 }`. */
        maxToolCallArgBytesByTool: z.record(z.string(), z.number()).optional(),

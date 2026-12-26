@@ -1,25 +1,35 @@
 diff --git a/client/src/components/Artifacts/Artifacts.tsx b/client/src/components/Artifacts/Artifacts.tsx
-index c398bbe5c1584bda41d366e3290fa46d387d7411..47a27d4b4dd235ad22c9e7a1bd0a17634cf8682b 100644
+index acf776f507ebaf3af0da9cc1f24affc402267fc4..db7b0dd629c73e8ae4b97f9bd32d6bb2dc05ae90 100644
 --- a/client/src/components/Artifacts/Artifacts.tsx
 +++ b/client/src/components/Artifacts/Artifacts.tsx
-@@ -6,3 +6,10 @@ import { CopyButton } from '@librechat/chat/components';
- import { useSetRecoilState, useResetRecoilState } from 'recoil';
--import { Button, Spinner, useMediaQuery, Radio, useToastContext } from '@librechat/client';
-+import {
-+  Button,
-+  Spinner,
-+  useMediaQuery,
-+  Radio,
-+  useToastContext,
-+  OverlayBack,
-+} from '@librechat/client';
+@@ -8,6 +8,7 @@ import { useSetRecoilState, useResetRecoilState } from 'recoil';
+ import { Code, PanelRight, PictureInPicture2, Play, RefreshCw, X } from 'lucide-react';
  import {
-@@ -452,3 +459,3 @@ export default function Artifacts() {
+   DIALOG_FRAME_CLASSES,
++  OverlayBack,
+   DIALOG_SCRIM_CLASS,
+   Radio,
+   Button,
+@@ -522,7 +523,7 @@ export default function Artifacts() {
+ 
+   const backdropOpacity = isMobile ? backdropOpacityForHeight(height) : 0;
  
 -  return (
 +  const panel = (
      <Tabs.Root value={displayedTab} onValueChange={setActiveTab} asChild>
-@@ -710,2 +717,7 @@ export default function Artifacts() {
+       <div
+         ref={artifactContainerRef}
+@@ -565,6 +566,7 @@ export default function Artifacts() {
+             isMobile
+               ? cn(
+                   DIALOG_FRAME_CLASSES,
++                  OverlayBack,
+                   'fixed z-[100]',
+                   isFullscreen ? 'inset-0' : 'inset-x-0 bottom-0 overflow-hidden',
+                   isVisible && !isClosing
+@@ -784,4 +786,9 @@ export default function Artifacts() {
+       </div>
+     </Tabs.Root>
    );
 +  return (
 +    <OverlayBack open={isMobile && !isClosing} onClose={closeArtifacts}>
@@ -28,36 +38,53 @@ index c398bbe5c1584bda41d366e3290fa46d387d7411..47a27d4b4dd235ad22c9e7a1bd0a1763
 +  );
  }
 diff --git a/client/src/components/Input/SetKeyDialog/InputWithLabel.tsx b/client/src/components/Input/SetKeyDialog/InputWithLabel.tsx
-index b0ca8e43462a4eb05da65a50f7e57a3431a9ec41..d832a2741feeb38dda711249e3f01e5b8e33e438 100644
+index d6173f4460af40d61404f555b5534670ab0a129a..adc81beec642fa0c9d65783b3e62bac0fa29b7db 100644
 --- a/client/src/components/Input/SetKeyDialog/InputWithLabel.tsx
 +++ b/client/src/components/Input/SetKeyDialog/InputWithLabel.tsx
-@@ -2,3 +2,3 @@ import { forwardRef } from 'react';
+@@ -1,6 +1,6 @@
+ import { forwardRef } from 'react';
  import { Input, Label, SecretInput } from '@librechat/client';
 -import type { ChangeEvent, FC, Ref } from 'react';
 +import type { ChangeEvent } from 'react';
  import { useLocalize } from '~/hooks';
-@@ -15,6 +15,5 @@ interface InputWithLabelProps {
+ import { cn } from '~/utils/';
+ 
+@@ -14,10 +14,9 @@ interface InputWithLabelProps {
+   inputClassName?: string;
    secret?: boolean;
+   error?: string;
 -  ref?: Ref<HTMLInputElement>;
  }
  
 -const InputWithLabel: FC<InputWithLabelProps> = forwardRef((props, ref) => {
 +const InputWithLabel = forwardRef<HTMLInputElement, InputWithLabelProps>((props, ref) => {
    const {
+     id,
+     value,
 diff --git a/client/src/components/Nav/Settings/Dialog.tsx b/client/src/components/Nav/Settings/Dialog.tsx
-index beb54d49c8a56403b2e30f114e6557d61328f68d..69a83010d232667ad8b62d0051e049f9a22fe79a 100644
+index 83751c1811c5a03237eadc006f5c9bc2df2cdf51..42211cb0d1c9016e1eb717ab9627bebb3085ce0b 100644
 --- a/client/src/components/Nav/Settings/Dialog.tsx
 +++ b/client/src/components/Nav/Settings/Dialog.tsx
-@@ -7,2 +7,3 @@ import {
+@@ -5,6 +5,7 @@ import { SettingsTabValues } from 'librechat-data-provider';
+ import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from '@headlessui/react';
+ import {
    Button,
 +  OverlayBack,
    DialogLayer,
-@@ -49,3 +50,3 @@ export default function SettingsDialog({ open, onOpenChange }: TDialogProps) {
+   useMediaQuery,
+   useRemScale,
+@@ -147,7 +148,7 @@ export default function SettingsDialog({
+    */
+   const dialogOpen = open || restoreFocus;
  
 -  return (
 +  const dialog = (
-     <Transition appear show={open}>
-@@ -157,2 +158,9 @@ export default function SettingsDialog({ open, onOpenChange }: TDialogProps) {
+     <Transition appear show={show} afterLeave={onAfterLeave}>
+       <Dialog
+         ref={dialogRef}
+@@ -286,4 +287,11 @@ export default function SettingsDialog({
+       </Dialog>
+     </Transition>
    );
 +  return (
 +    <OverlayBack open={open} onClose={() => onOpenChange(false)}>
@@ -68,22 +95,30 @@ index beb54d49c8a56403b2e30f114e6557d61328f68d..69a83010d232667ad8b62d0051e049f9
 +  );
  }
 diff --git a/client/src/hooks/SSE/pane.ts b/client/src/hooks/SSE/pane.ts
-index 255d951dd38dfb7abfdfdcf19dab8509ca2e1fc2..559a340d1993974299a20d65e00f425657f7d4fb 100644
+index 39184b7d9a1db1a65cf246c808ec5516041b268f..a9178d8db3efc7d42eb2d289632a8b455075d264 100644
 --- a/client/src/hooks/SSE/pane.ts
 +++ b/client/src/hooks/SSE/pane.ts
-@@ -25,2 +25,3 @@ import type { EventHandlerParams } from '@librechat/chat/react';
+@@ -22,6 +22,7 @@ import {
+ import type { ResumableRun, ResumablePane, ResumableQueue, RunEnd } from '@librechat/chat';
+ import type { EventHandlerParams } from '@librechat/chat/react';
  import { clearComposerDrafts, resolveRunEndTarget } from '~/utils';
 +import { replaceBrowserUrl } from '~/utils/overlays';
  import { activeRunFamily } from './atoms';
-@@ -49,7 +50,3 @@ const replaceNewConversationUrl = (conversationId: string) => {
+ 
+ const basePathname = () => {
+@@ -45,11 +46,7 @@ export const replaceNewConversationUrl = (conversationId: string) => {
+     return;
+   }
  
 -  window.history.replaceState(
 -    window.history.state,
 -    '',
--    `/c/${conversationId}${window.location.search}`,
+-    `${base}/c/${conversationId}${window.location.search}`,
 -  );
-+  replaceBrowserUrl(`/c/${conversationId}${window.location.search}`);
++  replaceBrowserUrl(`${base}/c/${conversationId}${window.location.search}`);
  };
+ 
+ /**
 diff --git a/client/src/routes/Overlays.test.tsx b/client/src/routes/Overlays.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..bd5943db81af485122664b0926c4caf1f8cb89cb
@@ -585,29 +620,69 @@ index 0000000000000000000000000000000000000000..c06ab309fae4c39d498ea0859fa7f465
 +  );
 +}
 diff --git a/client/src/routes/index.tsx b/client/src/routes/index.tsx
-index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787cda127945 100644
+index 5b81cce91d3b642df1e082d0dd6fa27768c73796..2b236102783d92b7529177d5a6928e447fd395b6 100644
 --- a/client/src/routes/index.tsx
 +++ b/client/src/routes/index.tsx
-@@ -1,2 +1,3 @@
- import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
-+import type { RouteObject } from 'react-router-dom';
- import {
-@@ -22,2 +23,3 @@ import ShareEntry from './ShareEntry';
+@@ -22,6 +22,7 @@ import dashboardRoutes from './Dashboard';
+ import WithRum from '~/lib/rum/WithRum';
+ import ShareEntry from './ShareEntry';
  import ChatRoute from './ChatRoute';
 +import Overlays from './Overlays';
+ import Moved from './Moved';
+ import Home from './Home';
  import Root from './Root';
-@@ -74,157 +76,158 @@ const baseHref = baseEl?.getAttribute('href') || '/';
- 
--export const router = createBrowserRouter(
--  [
--    {
+@@ -120,261 +121,268 @@ if (window.location.search || window.location.hash) {
+ export const router = createBrowserRouter(
+   [
+     {
 -      path: 'responses/:responseId/review',
 -      lazy: loadResponseReview,
 -      errorElement: <RouteErrorBoundary />,
 -    },
 -    {
+-      path: eventsConnectPath,
+-      lazy: loadEventsConnect,
+-      errorElement: <RouteErrorBoundary />,
+-    },
+-    {
+-      path: 'events',
+-      lazy: loadEventsRedirect,
+-      errorElement: <RouteErrorBoundary />,
+-    },
+-    {
+-      path: 'channels/discord/install/resume',
+-      lazy: () =>
+-        importWithRecovery(() => import('./DiscordInstall')).then((m) => ({
+-          Component: m.default,
+-        })),
+-      errorElement: <RouteErrorBoundary />,
+-    },
+-    {
+-      path: 'channels/discord/result',
+-      lazy: () =>
+-        importWithRecovery(() => import('./DiscordResult')).then((m) => ({ Component: m.default })),
+-      errorElement: <RouteErrorBoundary />,
+-    },
+-    {
 -      path: 'channels/link',
 -      element: <ChannelLinkRoute />,
+-      errorElement: <RouteErrorBoundary />,
+-    },
+-    {
+-      path: 'channels/link/result',
+-      lazy: () =>
+-        importWithRecovery(() => import('./ChannelLinkResult')).then((m) => ({
+-          Component: m.default,
+-        })),
+-      errorElement: <RouteErrorBoundary />,
+-    },
+-    {
+-      /** A public link of an artifact. Outside sign-in, like a shared chat. */
+-      path: 'share/artifact/:linkId',
+-      lazy: () =>
+-        importWithRecovery(() => import('~/components/Exhibit/public/Page')).then((m) => ({
+-          Component: m.default,
+-        })),
 -      errorElement: <RouteErrorBoundary />,
 -    },
 -    {
@@ -618,15 +693,22 @@ index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787c
 -    {
 -      path: 'oauth',
 -      errorElement: <RouteErrorBoundary />,
--      children: [
--        {
++      element: <Overlays />,
+       children: [
+         {
 -          path: 'success',
 -          element: <OAuthSuccess />,
--        },
--        {
++          path: 'responses/:responseId/review',
++          lazy: loadResponseReview,
++          errorElement: <RouteErrorBoundary />,
+         },
+         {
 -          path: 'error',
 -          element: <OAuthError />,
--        },
++          path: eventsConnectPath,
++          lazy: loadEventsConnect,
++          errorElement: <RouteErrorBoundary />,
+         },
 -      ],
 -    },
 -    {
@@ -634,18 +716,60 @@ index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787c
 -      element: <StartupLayout />,
 -      errorElement: <RouteErrorBoundary />,
 -      children: [
--        {
+         {
 -          path: 'register',
 -          element: <Registration />,
--        },
--        {
++          path: 'events',
++          lazy: loadEventsRedirect,
++          errorElement: <RouteErrorBoundary />,
+         },
+         {
 -          path: 'forgot-password',
 -          element: <RequestPasswordReset />,
--        },
--        {
++          path: 'channels/discord/install/resume',
++          lazy: () =>
++            importWithRecovery(() => import('./DiscordInstall')).then((m) => ({
++              Component: m.default,
++            })),
++          errorElement: <RouteErrorBoundary />,
+         },
+         {
 -          path: 'reset-password',
 -          element: <ResetPassword />,
--        },
++          path: 'channels/discord/result',
++          lazy: () =>
++            importWithRecovery(() => import('./DiscordResult')).then((m) => ({
++              Component: m.default,
++            })),
++          errorElement: <RouteErrorBoundary />,
++        },
++        {
++          path: 'channels/link',
++          element: <ChannelLinkRoute />,
++          errorElement: <RouteErrorBoundary />,
++        },
++        {
++          path: 'channels/link/result',
++          lazy: () =>
++            importWithRecovery(() => import('./ChannelLinkResult')).then((m) => ({
++              Component: m.default,
++            })),
++          errorElement: <RouteErrorBoundary />,
++        },
++        {
++          /** A public link of an artifact. Outside sign-in, like a shared chat. */
++          path: 'share/artifact/:linkId',
++          lazy: () =>
++            importWithRecovery(() => import('~/components/Exhibit/public/Page')).then((m) => ({
++              Component: m.default,
++            })),
++          errorElement: <RouteErrorBoundary />,
++        },
++        {
++          path: 'share/:shareId',
++          element: <ShareEntry />,
++          errorElement: <RouteErrorBoundary />,
+         },
 -      ],
 -    },
 -    {
@@ -657,10 +781,11 @@ index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787c
 -      element: <AuthLayout />,
 -      errorElement: <RouteErrorBoundary />,
 -      children: [
--        {
--          errorElement: <RouteErrorBoundary />,
--          children: [
--            {
+         {
++          path: 'oauth',
+           errorElement: <RouteErrorBoundary />,
+           children: [
+             {
 -              path: '/',
 -              element: <LoginLayout />,
 -              children: [
@@ -677,16 +802,61 @@ index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787c
 -                  element: <TwoFactorSetupScreen />,
 -                },
 -              ],
--            },
++              path: 'success',
++              element: <OAuthSuccess />,
++            },
++            {
++              path: 'error',
++              element: <OAuthError />,
++            },
++          ],
++        },
++        {
++          path: '/',
++          element: <StartupLayout />,
++          errorElement: <RouteErrorBoundary />,
++          children: [
++            {
++              path: 'register',
++              element: <Registration />,
+             },
 -            dashboardRoutes,
 -            codeSetupRoute,
--            {
+             {
+-              /** Fills the window like a shared link, so it sits outside the app's layout. */
+-              path: 'workspace/projects/:projectId/chats/:chatId',
+-              lazy: loadProjectChat,
++              path: 'forgot-password',
++              element: <RequestPasswordReset />,
+             },
+             {
+-              path: 'background-sign-in',
+-              lazy: () =>
+-                importWithRecovery(() => import('./BackgroundSignInRoute')).then((m) => ({
+-                  Component: m.default,
+-                })),
++              path: 'reset-password',
++              element: <ResetPassword />,
+             },
++          ],
++        },
++        {
++          path: 'verify',
++          element: <VerifyEmail />,
++          errorElement: <RouteErrorBoundary />,
++        },
++        {
++          element: <AuthLayout />,
++          errorElement: <RouteErrorBoundary />,
++          children: [
+             {
 -              path: '/',
 -              element: <Root />,
--              children: [
--                {
++              errorElement: <RouteErrorBoundary />,
+               children: [
+                 {
 -                  index: true,
--                  element: <Navigate to="/c/new" replace={true} />,
+-                  element: <Home />,
 -                },
 -                {
 -                  path: 'c/:conversationId?',
@@ -697,13 +867,68 @@ index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787c
 -                  lazy: loadSearch,
 -                },
 -                {
+-                  path: 'a/:artifactId',
+-                  lazy: loadArtifact,
+-                },
+-                {
+-                  path: 'workspace/artifacts',
+-                  lazy: loadLibrary,
+-                },
+-                {
+-                  path: 'workspace/projects',
+-                  lazy: loadProjectsView,
+-                },
+-                {
+-                  path: 'workspace/projects/:projectId',
+-                  lazy: loadProjectWorkspace,
+-                },
+-                {
+-                  path: 'workspace/automations/activity',
+-                  lazy: loadAutomations,
+-                },
+-                {
+-                  path: 'workspace/marketplace',
+-                  lazy: loadMarketplace,
+-                },
+-                {
+-                  path: 'workspace/marketplace/l/:slug',
+-                  lazy: loadMarketplace,
+-                },
+-                {
+-                  path: 'workspace/marketplace/v2',
+-                  element: <Moved to="/workspace/marketplace" />,
+-                },
+-                {
+-                  path: 'workspace/marketplace/v2/l/:slug',
+-                  element: <Moved to="/workspace/marketplace/l/:slug" />,
+-                },
+-                {
+-                  path: 'workspace/marketplace/v2/review',
+-                  element: <Moved to="/workspace/marketplace/review" />,
+-                },
+-                {
+-                  path: 'workspace/marketplace/:category',
+-                  lazy: loadMarketplace,
+-                },
+-                {
+-                  path: 'settings/connections',
+-                  element: <SettingsRedirect connections />,
+-                },
+-                {
+-                  path: 'workspace/memories',
+-                  element: <SettingsRedirect />,
+-                },
+-                {
+-                  path: 'workspace/:section',
+-                  lazy: loadWorkspace,
+-                },
+-                {
 -                  path: 'prompts',
 -                  element: <Navigate to="/c/new" replace={true} />,
 -                },
 -                {
--                  /** Prompts are created from a dialog, so there is no "new" page to land on */
 -                  path: 'prompts/new',
--                  element: <Navigate to="/c/new" replace={true} />,
+-                  lazy: loadInlinePromptsView,
 -                },
 -                {
 -                  path: 'prompts/:promptId',
@@ -715,7 +940,11 @@ index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787c
 -                },
 -                {
 -                  path: 'insights',
--                  lazy: loadInsightsView,
+-                  lazy: loadInsightsLink,
+-                },
+-                {
+-                  path: 'automations',
+-                  element: <Moved to="/workspace/automations/activity" />,
 -                },
 -                {
 -                  path: 'skills/new',
@@ -731,191 +960,185 @@ index b7c778d94b18dcc32fc3542a5e125ddad19737e0..a42692877e322c97b588ccd49d95787c
 -                },
 -                {
 -                  path: 'projects',
--                  lazy: loadProjectsView,
+-                  element: <Moved to="/workspace/projects" />,
 -                },
 -                {
 -                  path: 'projects/:projectId',
--                  lazy: loadProjectWorkspace,
+-                  element: <Moved to="/workspace/projects/:projectId" />,
 -                },
 -                {
 -                  path: 'agents',
--                  lazy: loadMarketplace,
+-                  element: <Moved to="/workspace/marketplace" />,
 -                },
 -                {
 -                  path: 'agents/:category',
--                  lazy: loadMarketplace,
--                },
--              ],
--            },
--          ],
--        },
--      ],
--    },
--  ],
--  { basename: baseHref },
--);
-+const routes: RouteObject[] = [
-+  {
-+    path: 'responses/:responseId/review',
-+    lazy: loadResponseReview,
-+    errorElement: <RouteErrorBoundary />,
-+  },
-+  {
-+    path: 'channels/link',
-+    element: <ChannelLinkRoute />,
-+    errorElement: <RouteErrorBoundary />,
-+  },
-+  {
-+    path: 'share/:shareId',
-+    element: <ShareEntry />,
-+    errorElement: <RouteErrorBoundary />,
-+  },
-+  {
-+    path: 'oauth',
-+    errorElement: <RouteErrorBoundary />,
-+    children: [
-+      {
-+        path: 'success',
-+        element: <OAuthSuccess />,
-+      },
-+      {
-+        path: 'error',
-+        element: <OAuthError />,
-+      },
-+    ],
-+  },
-+  {
-+    path: '/',
-+    element: <StartupLayout />,
-+    errorElement: <RouteErrorBoundary />,
-+    children: [
-+      {
-+        path: 'register',
-+        element: <Registration />,
-+      },
-+      {
-+        path: 'forgot-password',
-+        element: <RequestPasswordReset />,
-+      },
-+      {
-+        path: 'reset-password',
-+        element: <ResetPassword />,
-+      },
-+    ],
-+  },
-+  {
-+    path: 'verify',
-+    element: <VerifyEmail />,
-+    errorElement: <RouteErrorBoundary />,
-+  },
-+  {
-+    element: <AuthLayout />,
-+    errorElement: <RouteErrorBoundary />,
-+    children: [
-+      {
-+        errorElement: <RouteErrorBoundary />,
-+        children: [
-+          {
-+            path: '/',
-+            element: <LoginLayout />,
-+            children: [
-+              {
-+                path: 'login',
-+                element: <Login />,
-+              },
-+              {
-+                path: 'login/2fa',
-+                element: <TwoFactorScreen />,
-+              },
-+              {
-+                path: 'login/2fa/setup',
-+                element: <TwoFactorSetupScreen />,
-+              },
-+            ],
-+          },
-+          dashboardRoutes,
-+          codeSetupRoute,
-+          {
-+            path: '/',
-+            element: <Root />,
-+            children: [
-+              {
-+                index: true,
-+                element: <Navigate to="/c/new" replace={true} />,
-+              },
-+              {
-+                path: 'c/:conversationId?',
-+                element: <ChatRoute />,
-+              },
-+              {
-+                path: 'search',
-+                lazy: loadSearch,
-+              },
-+              {
-+                path: 'prompts',
-+                element: <Navigate to="/c/new" replace={true} />,
-+              },
-+              {
-+                /** Prompts are created from a dialog, so there is no "new" page to land on */
-+                path: 'prompts/new',
-+                element: <Navigate to="/c/new" replace={true} />,
-+              },
-+              {
-+                path: 'prompts/:promptId',
-+                lazy: loadInlinePromptsView,
-+              },
-+              {
-+                path: 'skills',
-+                lazy: loadSkillsView,
-+              },
-+              {
-+                path: 'insights',
-+                lazy: loadInsightsView,
-+              },
-+              {
-+                path: 'skills/new',
-+                lazy: loadSkillsView,
-+              },
-+              {
-+                path: 'skills/:skillId',
-+                lazy: loadSkillsView,
-+              },
-+              {
-+                path: 'skills/:skillId/edit',
-+                lazy: loadSkillsView,
-+              },
-+              {
-+                path: 'projects',
-+                lazy: loadProjectsView,
-+              },
-+              {
-+                path: 'projects/:projectId',
-+                lazy: loadProjectWorkspace,
-+              },
-+              {
-+                path: 'agents',
-+                lazy: loadMarketplace,
-+              },
-+              {
-+                path: 'agents/:category',
-+                lazy: loadMarketplace,
-+              },
-+            ],
-+          },
-+        ],
-+      },
-+    ],
-+  },
-+];
-+
-+export const router = createBrowserRouter([{ element: <Overlays />, children: routes }], {
-+  basename: baseHref,
-+});
+-                  element: <Moved to="/workspace/marketplace/:category" />,
++                  path: '/',
++                  element: <LoginLayout />,
++                  children: [
++                    {
++                      path: 'login',
++                      element: <Login />,
++                    },
++                    {
++                      path: 'login/2fa',
++                      element: <TwoFactorScreen />,
++                    },
++                    {
++                      path: 'login/2fa/setup',
++                      element: <TwoFactorSetupScreen />,
++                    },
++                  ],
++                },
++                dashboardRoutes,
++                codeSetupRoute,
++                {
++                  /** Fills the window like a shared link, so it sits outside the app's layout. */
++                  path: 'workspace/projects/:projectId/chats/:chatId',
++                  lazy: loadProjectChat,
++                },
++                {
++                  path: 'background-sign-in',
++                  lazy: () =>
++                    importWithRecovery(() => import('./BackgroundSignInRoute')).then((m) => ({
++                      Component: m.default,
++                    })),
++                },
++                {
++                  path: '/',
++                  element: <Root />,
++                  children: [
++                    {
++                      index: true,
++                      element: <Home />,
++                    },
++                    {
++                      path: 'c/:conversationId?',
++                      element: <ChatRoute />,
++                    },
++                    {
++                      path: 'search',
++                      lazy: loadSearch,
++                    },
++                    {
++                      path: 'a/:artifactId',
++                      lazy: loadArtifact,
++                    },
++                    {
++                      path: 'workspace/artifacts',
++                      lazy: loadLibrary,
++                    },
++                    {
++                      path: 'workspace/projects',
++                      lazy: loadProjectsView,
++                    },
++                    {
++                      path: 'workspace/projects/:projectId',
++                      lazy: loadProjectWorkspace,
++                    },
++                    {
++                      path: 'workspace/automations/activity',
++                      lazy: loadAutomations,
++                    },
++                    {
++                      path: 'workspace/marketplace',
++                      lazy: loadMarketplace,
++                    },
++                    {
++                      path: 'workspace/marketplace/l/:slug',
++                      lazy: loadMarketplace,
++                    },
++                    {
++                      path: 'workspace/marketplace/v2',
++                      element: <Moved to="/workspace/marketplace" />,
++                    },
++                    {
++                      path: 'workspace/marketplace/v2/l/:slug',
++                      element: <Moved to="/workspace/marketplace/l/:slug" />,
++                    },
++                    {
++                      path: 'workspace/marketplace/v2/review',
++                      element: <Moved to="/workspace/marketplace/review" />,
++                    },
++                    {
++                      path: 'workspace/marketplace/:category',
++                      lazy: loadMarketplace,
++                    },
++                    {
++                      path: 'settings/connections',
++                      element: <SettingsRedirect connections />,
++                    },
++                    {
++                      path: 'workspace/memories',
++                      element: <SettingsRedirect />,
++                    },
++                    {
++                      path: 'workspace/:section',
++                      lazy: loadWorkspace,
++                    },
++                    {
++                      path: 'prompts',
++                      element: <Navigate to="/c/new" replace={true} />,
++                    },
++                    {
++                      path: 'prompts/new',
++                      lazy: loadInlinePromptsView,
++                    },
++                    {
++                      path: 'prompts/:promptId',
++                      lazy: loadInlinePromptsView,
++                    },
++                    {
++                      path: 'skills',
++                      lazy: loadSkillsView,
++                    },
++                    {
++                      path: 'insights',
++                      lazy: loadInsightsLink,
++                    },
++                    {
++                      path: 'automations',
++                      element: <Moved to="/workspace/automations/activity" />,
++                    },
++                    {
++                      path: 'skills/new',
++                      lazy: loadSkillsView,
++                    },
++                    {
++                      path: 'skills/:skillId',
++                      lazy: loadSkillsView,
++                    },
++                    {
++                      path: 'skills/:skillId/edit',
++                      lazy: loadSkillsView,
++                    },
++                    {
++                      path: 'projects',
++                      element: <Moved to="/workspace/projects" />,
++                    },
++                    {
++                      path: 'projects/:projectId',
++                      element: <Moved to="/workspace/projects/:projectId" />,
++                    },
++                    {
++                      path: 'agents',
++                      element: <Moved to="/workspace/marketplace" />,
++                    },
++                    {
++                      path: 'agents/:category',
++                      element: <Moved to="/workspace/marketplace/:category" />,
++                    },
++                  ],
+                 },
+               ],
+             },
 diff --git a/client/src/store/__tests__/families.spec.tsx b/client/src/store/__tests__/families.spec.tsx
 index 610e425a52af4704f5045b4782d7f5680eb366e4..0488b11f57da8ea4240e97efd4beb990422b635b 100644
 --- a/client/src/store/__tests__/families.spec.tsx
 +++ b/client/src/store/__tests__/families.spec.tsx
-@@ -163,2 +163,17 @@ describe('conversationByIndex URL mirroring', () => {
+@@ -161,6 +161,21 @@ describe('conversationByIndex URL mirroring', () => {
+     expect(window.location.search).toContain('endpoint=openAI');
+   });
  
 +  it('preserves the complete history state while mirroring a model edit', async () => {
 +    const state = {
@@ -933,19 +1156,29 @@ index 610e425a52af4704f5045b4782d7f5680eb366e4..0488b11f57da8ea4240e97efd4beb990
 +  });
 +
    it('keeps the landing project switch in place, as ProjectLandingChip intends', async () => {
+     renderChat();
+     await seed();
 diff --git a/client/src/store/families.ts b/client/src/store/families.ts
-index 8c719ad99ffa8c3e8870b1aafb092c5de61bd66c..9d20fa5b8ed07d766c134052fcb1c5e3424d4301 100644
+index 2071fb579887f653747cbaee6718d93e4de61c94..6412517e10f6d34e89236eb15df3d2b4356a093c 100644
 --- a/client/src/store/families.ts
 +++ b/client/src/store/families.ts
-@@ -20,2 +20,3 @@ import {
+@@ -20,6 +20,7 @@ import {
+ } from '~/utils';
+ import { EDITOR_PARAMS } from '~/components/Workspace/Editor/params';
  import { useSetConvoContext } from '~/Providers/SetConvoContext';
 +import { replaceBrowserUrl } from '~/utils/overlays';
  
-@@ -84,3 +85,3 @@ const conversationByIndex = atomFamily<TConversation | null, string | number>({
+ const conversationByIndex = atomFamily<TConversation | null, string | number>({
+   key: 'conversationByIndex',
+@@ -86,7 +87,7 @@ const conversationByIndex = atomFamily<TConversation | null, string | number>({
+            * `navigate()` calls (useNewConvo), and in-place writers like
+            * ProjectLandingChip deliberately replace. Pushing here buried the
             * Back target under one inert entry per draft edit. */
 -          window.history.replaceState({}, '', url);
 +          replaceBrowserUrl(url);
          }
+       });
+     },
 diff --git a/client/src/utils/overlays.ts b/client/src/utils/overlays.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4a15db658fae0d38aabc2331b41d2dd6fbd22116
@@ -1463,57 +1696,30 @@ index 0000000000000000000000000000000000000000..f46c23de1f9d097f9646ac3846d1114b
 +    expect(await page.evaluate(() => history.length)).toBe(length);
 +  });
 +});
-diff --git a/packages/chat/src/components/composer/files/ImagePreview.tsx b/packages/chat/src/components/composer/files/ImagePreview.tsx
-index 28ae4e978d18332e743023625ba9287f1779121a..374633cfab1eadef3b05b042de83a6aeae7fbfc1 100644
---- a/packages/chat/src/components/composer/files/ImagePreview.tsx
-+++ b/packages/chat/src/components/composer/files/ImagePreview.tsx
-@@ -4,3 +4,3 @@ import { FileSources } from 'librechat-data-provider';
- import * as DialogPrimitive from '@radix-ui/react-dialog';
--import { cn, Button, useLocalize } from '@librechat/client';
-+import { cn, Button, Dialog, useLocalize } from '@librechat/client';
- import ProgressCircle from './ProgressCircle';
-@@ -143,3 +143,3 @@ const ImagePreview = ({
- 
--      <DialogPrimitive.Root open={isModalOpen} onOpenChange={handleOpenChange}>
-+      <Dialog open={isModalOpen} onOpenChange={handleOpenChange}>
-         <DialogPrimitive.Portal>
-@@ -186,3 +186,3 @@ const ImagePreview = ({
-         </DialogPrimitive.Portal>
--      </DialogPrimitive.Root>
-+      </Dialog>
-     </>
-diff --git a/packages/chat/src/components/parts/DialogImage.tsx b/packages/chat/src/components/parts/DialogImage.tsx
-index e0457a89d737d3574f39786af24c9ff9a025c809..e498b04b3529d7ccb2770797c62d90e25f1bb138 100644
---- a/packages/chat/src/components/parts/DialogImage.tsx
-+++ b/packages/chat/src/components/parts/DialogImage.tsx
-@@ -6,2 +6,3 @@ import {
-   Button,
-+  Dialog,
-   MorphIcon,
-@@ -268,3 +269,3 @@ export default function DialogImage({
-   return (
--    <DialogPrimitive.Root open={isOpen} onOpenChange={onOpenChange}>
-+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-       <DialogPrimitive.Portal>
-@@ -484,3 +485,3 @@ export default function DialogImage({
-       </DialogPrimitive.Portal>
--    </DialogPrimitive.Root>
-+    </Dialog>
-   );
 diff --git a/packages/chat/src/components/subagents/panel.tsx b/packages/chat/src/components/subagents/panel.tsx
-index 3c8c6d0f333bbb921cfa4b2c6cc6f2196702ad5a..b85557a384167ad5cfe0e52f794c59e697041aed 100644
+index b9cf368db7a37de2b62957a1168c330a9f70d5f5..1a1bc179ecbcd80537cedad479efe78b736ea3a8 100644
 --- a/packages/chat/src/components/subagents/panel.tsx
 +++ b/packages/chat/src/components/subagents/panel.tsx
-@@ -12,2 +12,3 @@ import {
+@@ -11,6 +11,7 @@ import {
+   useFocusTrap,
+   useMediaQuery,
    ControlCombobox,
 +  OverlayBack,
    useToastContext,
-@@ -1604,3 +1605,3 @@ export default function SubagentThreadPanel({
+ } from '@librechat/client';
+ import type {
+@@ -1717,7 +1718,7 @@ export default function SubagentThreadPanel({
+     );
+   }
  
 -  return (
 +  const panel = (
      <aside
-@@ -1777,2 +1778,7 @@ export default function SubagentThreadPanel({
+       ref={panelRef}
+       tabIndex={-1}
+@@ -1909,6 +1910,11 @@ export default function SubagentThreadPanel({
+       )}
+     </aside>
    );
 +  return (
 +    <OverlayBack open={isMobile} onClose={close}>
@@ -1521,6 +1727,8 @@ index 3c8c6d0f333bbb921cfa4b2c6cc6f2196702ad5a..b85557a384167ad5cfe0e52f794c59e6
 +    </OverlayBack>
 +  );
  }
+ 
+ function HistoricalEventTaskActivity({
 diff --git a/packages/client/src/Providers/Overlay.tsx b/packages/client/src/Providers/Overlay.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..21cf998f6f368d85bf106050582c07b948839a9c
@@ -1569,21 +1777,25 @@ index 0000000000000000000000000000000000000000..21cf998f6f368d85bf106050582c07b9
 +  return <OverlayDepth.Provider value={depth}>{children}</OverlayDepth.Provider>;
 +}
 diff --git a/packages/client/src/Providers/index.ts b/packages/client/src/Providers/index.ts
-index 41cb62ae9cb5f40f8c24c42a323e9a8928426981..fbd6543974deec62e9586bf0f7684d72e7b3eb5d 100644
+index 24e7cdc9cf88cf4f2ab1c612147961cd374c2457..e380d015f4fea61c529bbe4f58b2b2538d659672 100644
 --- a/packages/client/src/Providers/index.ts
 +++ b/packages/client/src/Providers/index.ts
-@@ -2 +2,2 @@ export { default as ToastProvider } from './ToastContext';
+@@ -1,3 +1,4 @@
+ export { default as ToastProvider } from './ToastContext';
  export * from './ToastContext';
+ export * from './PortalContext';
 +export * from './Overlay';
 diff --git a/packages/client/src/components/AlertDialog.tsx b/packages/client/src/components/AlertDialog.tsx
-index 78342026879bba75bd414806e286b4a28ab7031a..a9376be2a77b6ba2669e4ec6b8b6cc79848bf2c8 100644
+index 2e6442600e168048ef239dea142e391141ccf044..a589ff0668e8bcbb7038f7523a8aaa3ae3ad5308 100644
 --- a/packages/client/src/components/AlertDialog.tsx
 +++ b/packages/client/src/components/AlertDialog.tsx
-@@ -3,2 +3,3 @@ import { JSX } from 'react/jsx-runtime';
- import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
+@@ -11,10 +11,28 @@ import {
+   DialogLayer,
+ } from './OriginalDialog';
+ import { usePortalContainer } from '../Providers/PortalContext';
 +import { OverlayBack } from '../Providers/Overlay';
- import { useDialogDepth } from './OriginalDialog';
-@@ -6,3 +7,20 @@ import { cn, disabledFillClasses } from '~/utils';
+ import { cn, disabledFillClasses } from '~/utils';
+ import { useExitOnUnmount } from './exit';
  
 -const AlertDialog: React.FC<AlertDialogPrimitive.AlertDialogProps> = AlertDialogPrimitive.Root;
 +const AlertDialog: React.FC<AlertDialogPrimitive.AlertDialogProps> = ({
@@ -1605,6 +1817,8 @@ index 78342026879bba75bd414806e286b4a28ab7031a..a9376be2a77b6ba2669e4ec6b8b6cc79
 +  );
 +};
  
+ const AlertDialogTrigger: React.ForwardRefExoticComponent<
+   AlertDialogPrimitive.AlertDialogTriggerProps & React.RefAttributes<HTMLButtonElement>
 diff --git a/packages/client/src/components/DialogRoot.tsx b/packages/client/src/components/DialogRoot.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..7a5cd371bda59a41b860a534bf8b8ef58d80c3ff
@@ -1638,14 +1852,20 @@ index 0000000000000000000000000000000000000000..7a5cd371bda59a41b860a534bf8b8ef5
 +  );
 +}
 diff --git a/packages/client/src/components/OriginalDialog.tsx b/packages/client/src/components/OriginalDialog.tsx
-index ce7d17ce248b46c464c663685091d2860176d3c9..e6039c0f7edcb1e74b16767535422dfccfa4b299 100644
+index bd4aa5a0f28ab2e3ed8b4b51a54164448a8682bb..37669fe7825141c87d55ddaac35dc4a53f90f6ea 100644
 --- a/packages/client/src/components/OriginalDialog.tsx
 +++ b/packages/client/src/components/OriginalDialog.tsx
-@@ -7,2 +7,3 @@ import type { FocusOutline } from './Focus';
+@@ -7,6 +7,7 @@ import type { FocusOutline } from './Focus';
+ import { usePortalContainer } from '../Providers/PortalContext';
  import { focusOutlineVariants } from './Focus';
+ import { useExitOnUnmount } from './exit';
 +import DialogRoot from './DialogRoot';
  import { cn } from '~/utils';
-@@ -137,5 +138,5 @@ const Dialog: React.ForwardRefExoticComponent<OGDialogProps & React.RefAttribute
+ 
+ const DialogDepthContext = React.createContext(0);
+@@ -395,9 +396,9 @@ const Dialog: React.ForwardRefExoticComponent<OGDialogProps & React.RefAttribute
+ 
+       return (
          <DialogDepthContext.Provider value={currentDepth}>
 -          <DialogPrimitive.Root {...props} onOpenChange={handleOpenChange}>
 +          <DialogRoot {...props} onOpenChange={handleOpenChange}>
@@ -1653,6 +1873,8 @@ index ce7d17ce248b46c464c663685091d2860176d3c9..e6039c0f7edcb1e74b16767535422dfc
 -          </DialogPrimitive.Root>
 +          </DialogRoot>
          </DialogDepthContext.Provider>
+       );
+     },
 diff --git a/packages/client/src/components/__tests__/dialogBack.spec.tsx b/packages/client/src/components/__tests__/dialogBack.spec.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..362cfe247596ab1711b374c746a2e99656784778

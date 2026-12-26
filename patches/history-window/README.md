@@ -1,6 +1,6 @@
 # 显示历史窗口、懒附件与缓存保留
 
-状态：`feature`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`feature`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留 observer admission、paging/anchor、数据库 body 排除、鉴权懒读取、共享缓存所有权及完整 export/share 调用方。显示窗口不是硬 DOM/heap 上限。
 
@@ -26,6 +26,10 @@
 Lighthouse 历史用例沿用上游纯文本制品用例的设置，在该用例启用 service worker，以验证 Sandpack iframe 中的实际附件正文。 向上翻页时，平铺列表会按位置复用行。行切换消息时先清除上一条消息的离屏标记，使锚点按当前行高定位。单测覆盖布局阶段的标记清理，浏览器用例在新增行进入视口后继续断言锚点偏移小于 3 像素。
 
 v0.8.9 保留上游 `loadHistoryRows`。窗口 HTTP 与已鉴权的延迟正文读取在 `packages/api/src/messages/historyWindow.ts`，聊天包经 `FilesHost` 交由应用读取附件正文。
+
+v0.9.0-rc1 同步。展示历史和按需附件共用上游 playground 发布检查，复用归属读取，排除发布标记、摘要正文和私有字段。保留历史的 Azure 文件净化、回收站处理及前端取消信号。
+
+长会话浏览器合同分别验证两种配置。默认窗口先显示 24 行，再经分页读完历史。上游新增的逐步挂载场景需要完整消息树，单独使用 `interface.historyWindowSize: 0`，保留高屏、回复期间及滚动中 60 至 800 行的挂载和锚点断言。已读顺序测试使用一次性 `LibreChat-e2e` 或 `lc_verify_*` 数据库。
 
 ## 维护与验证
 

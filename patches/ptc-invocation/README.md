@@ -1,6 +1,6 @@
 # 按 callee schema 处理 PTC intent
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 仅在实际 callee schema 允许时去掉 UI intent，保留业务 intent、schema 校验与 rich results。该调用正确性与可选标签长度分开维护。
 
@@ -18,6 +18,8 @@
 固定基线已含 stripIntentLabelsFromToolDefinitions；不再复制 helper，也不因此依赖 intent-labels。SDK 调用语义及 host handler 仍需保留。
 
 v0.8.9 的 programmatic 输入遥测由当前执行入口转发。仍使用 SDK 调用标识，保留由工具 schema 决定的参数过滤。
+
+v0.9.0-rc1 同步。结合 SDK 的参数投影和进程内调用标识，在新版 handler 中复用工具资格过滤，业务 intent 继续传给目标工具。
 
 ## 维护与验证
 

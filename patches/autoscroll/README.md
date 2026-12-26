@@ -1,6 +1,6 @@
 # 重访运行会话的自动滚动
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 区分显式发送与恢复 submission identity，保留导航 readiness、手动 detach 和 history replacement 后的 bottom-follow。
 
@@ -21,6 +21,8 @@
 本基线实现与回归入口均在 `packages/chat/src/react/messages/`。保留上游对象输入接口，由调用方传 navigation、发送状态、readiness 和偏好，不引入应用 Provider 或 Jotai 依赖。
 
 v0.8.9 的 `ChatView` 经延迟加载的消息渲染器传递当前会话、路由就绪状态及显式发送标识。聊天包继续提供 `flatThread` 与消息 props。
+
+v0.9.0-rc1 同步。带路由的聊天使用 `useNavigationScrolling`，嵌入列表继续使用上游滚动控制。保留独立的回复跟随偏好，并在增量刷新时保持到底部按钮的观察器稳定。
 
 ## 维护与验证
 

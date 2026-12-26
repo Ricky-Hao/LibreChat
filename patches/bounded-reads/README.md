@@ -1,6 +1,6 @@
 # 有界 MCP 消息读取
 
-状态：`feature`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`feature`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留数据库 projection、wire budget、逐页授权、UTF-8 continuation、revision writes 和 DocumentDB 兼容表达式；普通 pagination/preview 不等价。
 
@@ -20,6 +20,8 @@
 无完整上游替代证据。历史 Lighthouse 为 NO_FCP，不能据此标性能验收通过。应用指南为 docs/mcp-message-reads-patch.md。
 
 v0.8.9 合并上游配置 schema 的现有字段与 fork 的读取预算，逐页 ACL、revision 和 DocumentDB 回退继续由本组验证。
+
+v0.9.0-rc1 同步。保留逐页归属复核、投影与字节边界。沿用新的消息模型和历史写入路径，单独维护影响读取的子任务更新版本号。
 
 ## 维护与验证
 

@@ -1,6 +1,6 @@
 # 运行中 subagent 快照
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 保留稀疏 parent-message 恢复快照、归属、memory/Redis 路径、tool timing 及客户端重建。
 
@@ -19,6 +19,8 @@
 retainedSubagentContent.ts 负责运行快照；上游 subagentContent.ts 是持久 task journal，职责不同，不能按名字相近替换。
 
 v0.8.9 兼容终态与 detached child 事件，继续按调用 occurrence 绑定父消息和重连快照。
+
+v0.9.0-rc1 同步。复用上游 `feedSubagentAggregator` 的计时与 Skill 标记，兼容旧的消息创建事件，并保留稀疏父消息内容和重复边界保护。
 
 ## 维护与验证
 

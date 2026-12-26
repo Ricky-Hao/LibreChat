@@ -1,6 +1,6 @@
 # 在实际文件搜索时准备附件
 
-状态：`keep`。应用基线：`d4e85d2205c78413ee27d631d7e3b7313556f21d`。
+状态：`keep`。应用基线：`94707095c46a8b656f3a0e37ea8829fc5dbababe`。
 
 纯代码或 MCP 的 PTC 调用只准备代码环境附件，不再因外层 `run_tools_with_bash`／`run_tools_with_code` 无条件触发向量化。权限筛选后的实际内层 `file_search.invoke` 先沿现有 callback 准备附件，再重新加载搜索工具，读取准备后的文件列表；不扫描程序文本，也不依赖 `tool_manifest` 提前声明搜索。
 
@@ -19,6 +19,8 @@
 来源为 2026-11-11 的附件预处理故障：纯 PTC 在 `RAG_API_URL not defined` 后报 `Failed to provision 2 file(s) for search`。后续修正包括实际 invoke 时准备并重载、host 配置注入、搜索工厂及文件 primer 迁入 `packages/api` TypeScript，以及通过既有 `outboundRequestBudget` 同时保留 HTTP 查询超时和调用方取消。legacy CJS 仅保留依赖与调用接线。
 
 尚无所选基线中的等价替代。仅当目标同时覆盖按实际调用准备、准备后文件重载、无 RAG 的一致行为和错误／取消／scope 合同后，才记录 replacement 证据并退役；部分替代只移除对应责任。
+
+v0.9.0-rc1 同步。在调用资格过滤后的工具集合内按需准备文件，重载时保留投影、取消信号和执行上下文。文件读取仍走上游文件归属和 RAG 鉴权。
 
 ## 维护与验证
 

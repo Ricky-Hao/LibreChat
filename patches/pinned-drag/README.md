@@ -1,6 +1,6 @@
 # 固定会话拖拽顺序
 
-状态 `local`。应用基线 `d4e85d2205c78413ee27d631d7e3b7313556f21d`。无补丁依赖。
+状态 `local`。应用基线 `94707095c46a8b656f3a0e37ea8829fc5dbababe`。无补丁依赖。
 
 固定基线包含上游快速放置修正 [#18087](https://github.com/LibreChat-AI/LibreChat/commit/cbd4cbb5fb1589d1d6e5b0fe7b13fbe532f3dd33)。本轮 Chromium 回归中，同类会话拖拽已在侧栏换位，放置时的 `/api/user/settings/pinned-order` 却写入旧顺序。
 

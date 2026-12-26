@@ -4,8 +4,8 @@
 
 今后同步上游默认按[上游同步默认流程](docs/maintenance.md#上游同步默认流程)执行：固定官方 upstream main 完整 SHA → 有序补丁重放与验证 → 合入 `patches` → CI 镜像 → 按 digest 部署。每轮按用户请求完成相应阶段，发布和部署按当次授权执行。
 
-应用基线固定为官方 upstream main 的 `d4e85d2205c78413ee27d631d7e3b7313556f21d`（v0.8.9）。原始完整 fork 源为 `38c026db83d0ca12a067083b5c1551c1bca2754b`。
-28 个状态条目包含 25 份标准 Git diff，状态为 `keep` 12、`feature` 4、`local` 9、`upstream` 3。两个应用消费方使用 vendored 本地候选 `4.2.11-ricky.4`。[SDK 组](patches/sdk/README.md)
+应用基线固定为官方 upstream main 的 `94707095c46a8b656f3a0e37ea8829fc5dbababe`（v0.9.0-rc1）。原始完整 fork 源为 `38c026db83d0ca12a067083b5c1551c1bca2754b`。
+28 个状态条目包含 25 份标准 Git diff，状态为 `keep` 12、`feature` 4、`local` 9、`upstream` 3。两个应用消费方使用 vendored 本地候选 `4.2.41-ricky.1`。[SDK 组](patches/sdk/README.md)
 
 [manifest.json](manifest.json) 是唯一有序清单，负责状态、依赖、载荷路径和测试合同。每个 `patches/<id>/` 包含行为说明、来源、维护步骤及非空 `tests.json`；活动条目另有 `changes.patch`。
 
@@ -46,9 +46,13 @@ python3 tools/patchset.py test --target /path/to/application --tier project
 
 runner 在应用 checkout 执行：Jest 精确 discovery、逐文件结果与非空断言，Playwright 精确文件 discovery、禁用重试与非空结果；跳过或失败均非完整通过。`project` 保留应用静态检查及适用 Lighthouse 门禁。共享命令去重，重型检查串行。
 
+### v0.9.0-rc1 本地候选（2026-12-26）
+
+固定基线重放 tree `39e9105203cc4bd531ee133354625f28ddd1c441`。本地跑完 57 项 focused、6 项 types、10 项 browser、2 项 project 合同。见[本轮验收范围和限制](docs/status.md#v090-rc1-接口适配)与 [SDK 源码及产物摘要](patches/sdk/README.md)。远端合入和镜像发布待验收。
+
 ### 历史验收（2026-11-11）
 
-上一轮在 `e6567c7a681ce67869dce31486a21d3a25d6931b` 完成完整重放、26 组传递依赖闭包预检和 71 项去重合同验收：54 项 focused、6 项 types、9 项 browser 和 2 项 project 全部通过。最终有效结果去重后为 106 个 Jest suites、6074 个 tests，以及 80 个 Playwright tests，无失败、跳过、todo 或 Playwright 自动重试。intent-labels 的完整浏览器文件复用 test-adaptations 中更新后执行的结果。
+当时在 `e6567c7a681ce67869dce31486a21d3a25d6931b` 完成完整重放、26 组传递依赖闭包预检和 71 项去重合同验收：54 项 focused、6 项 types、9 项 browser 和 2 项 project 全部通过。最终有效结果去重后为 106 个 Jest suites、6074 个 tests，以及 80 个 Playwright tests，无失败、跳过、todo 或 Playwright 自动重试。intent-labels 的完整浏览器文件复用 test-adaptations 中更新后执行的结果。
 
 业务验收版本的正式重放与[应用提交 `4ab9f9c44fdeab80d4f99dddf9e7ac7944f53f79`](https://github.com/Ricky-Hao/LibreChat/commit/4ab9f9c44fdeab80d4f99dddf9e7ac7944f53f79) 的 tree 均为 `dcc8f4edc32c510e7eea8e9b514ef0117c02c90c`。
 

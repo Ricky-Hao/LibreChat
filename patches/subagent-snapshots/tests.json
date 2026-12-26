@@ -39,14 +39,16 @@
         "packages/api/src/agents/retainedSubagentContent.spec.ts",
         "packages/api/src/stream/__tests__/GenerationJobManager.resumeReplay.spec.ts",
         "packages/api/src/stream/__tests__/RedisJobStore.subagents.spec.ts",
-        "packages/api/src/stream/__tests__/RedisJobStore.toolTiming.spec.ts"
+        "packages/api/src/stream/__tests__/RedisJobStore.toolTiming.spec.ts",
+        "packages/api/src/agents/aggregation.spec.ts"
       ],
       "runner": "jest",
       "files": [
         "packages/api/src/agents/retainedSubagentContent.spec.ts",
         "packages/api/src/stream/__tests__/GenerationJobManager.resumeReplay.spec.ts",
         "packages/api/src/stream/__tests__/RedisJobStore.subagents.spec.ts",
-        "packages/api/src/stream/__tests__/RedisJobStore.toolTiming.spec.ts"
+        "packages/api/src/stream/__tests__/RedisJobStore.toolTiming.spec.ts",
+        "packages/api/src/agents/aggregation.spec.ts"
       ]
     },
     {
@@ -81,31 +83,35 @@
       ]
     },
     {
-      "name": "client tsc --noEmit",
+      "name": "client typecheck",
       "tier": "types",
       "cwd": "client",
       "requires": [
-        "client/tsconfig.json"
+        "client/tsconfig.json",
+        "client/package.json",
+        "scripts/typecheck.mts"
       ],
       "runner": "command",
       "command": [
-        "node",
-        "../node_modules/typescript/bin/tsc",
-        "--noEmit"
+        "npm",
+        "run",
+        "typecheck"
       ]
     },
     {
-      "name": "packages/api tsc --noEmit",
+      "name": "packages/api typecheck",
       "tier": "types",
       "cwd": "packages/api",
       "requires": [
-        "packages/api/tsconfig.json"
+        "packages/api/tsconfig.json",
+        "packages/api/package.json",
+        "scripts/typecheck.mts"
       ],
       "runner": "command",
       "command": [
-        "node",
-        "../../node_modules/typescript/bin/tsc",
-        "--noEmit"
+        "npm",
+        "run",
+        "typecheck"
       ]
     },
     {
@@ -126,17 +132,19 @@
       ]
     },
     {
-      "name": "packages/data-provider tsc --noEmit",
+      "name": "packages/data-provider typecheck",
       "tier": "types",
       "cwd": "packages/data-provider",
       "requires": [
-        "packages/data-provider/tsconfig.json"
+        "packages/data-provider/tsconfig.json",
+        "packages/data-provider/package.json",
+        "scripts/typecheck.mts"
       ],
       "runner": "command",
       "command": [
-        "node",
-        "../../node_modules/typescript/bin/tsc",
-        "--noEmit"
+        "npm",
+        "run",
+        "typecheck"
       ]
     },
     {
@@ -154,7 +162,7 @@
         "static-checks",
         "--",
         "--against",
-        "d4e85d2205c78413ee27d631d7e3b7313556f21d"
+        "94707095c46a8b656f3a0e37ea8829fc5dbababe"
       ]
     },
     {

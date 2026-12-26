@@ -1,24 +1,34 @@
 diff --git a/api/server/controllers/agents/client.js b/api/server/controllers/agents/client.js
-index 267a335082b87b199509b3a0028af195f4d9348e..e8884656c5c3d1422c6e8c4ba3a0ee82481baea7 100644
+index 1006d87670d0978c1fab87d49a63d2597c2fe15f..c73a7b6df92c0609cf019a9d941f3d37cd99baed 100644
 --- a/api/server/controllers/agents/client.js
 +++ b/api/server/controllers/agents/client.js
-@@ -2236,7 +2236,10 @@ class AgentClient extends BaseClient {
-       checkpointMessageOverlay: {
-         source: 'skill',
-         retainedFromMessageId: summary?.coverage?.retainedFromMessageId,
--        messages: buildAgentEventActorSkillMessages(skillBodies),
-+        messages: buildAgentEventActorSkillMessages(skillBodies, [
-+          ...(rootAgentContext?.manualSkillPrimes ?? []),
-+          ...(rootAgentContext?.alwaysApplySkillPrimes ?? []),
-+        ]),
-       },
-     };
-   }
+@@ -2002,7 +2002,11 @@ class AgentClient extends BaseClient {
+       ...(rootAgentContext?.alwaysApplySkillPrimes ?? []),
+     ]) {
+       if (typeof skill.name === 'string' && typeof skill.body === 'string') {
+-        skillBodies.set(skill.name, skillPrimeBody(skill));
++        skillBodies.set(skill.name, {
++          body: skillPrimeBody(skill),
++          skillId: skill._id?.toString(),
++          skillVersion: skill.version,
++        });
+       }
+     }
+     return {
 diff --git a/api/server/controllers/agents/client.test.js b/api/server/controllers/agents/client.test.js
-index 91ce63e75424eeb426fe6ccec91fc4e60ac48305..25dc0a94c76b4b1af1f73b4ce61d32f389072ecf 100644
+index 8399a14b820c5514f16eb857b3ecc9258bf5a675..4615508f7840e1aade467e021f48446a0850932b 100644
 --- a/api/server/controllers/agents/client.test.js
 +++ b/api/server/controllers/agents/client.test.js
-@@ -356,7 +356,9 @@ describe('AgentClient - event actor history adapter', () => {
+@@ -20,7 +20,7 @@ const mockStripActivityLabelParts = jest.fn((payload) =>
+   jest.requireActual('@librechat/api').stripActivityLabelParts(payload),
+ );
+ 
+-const { Providers } = require('@librechat/agents');
++const { Providers, buildSkillCarrierText } = require('@librechat/agents');
+ const { getTenantId, tenantStorage } = require('@librechat/data-schemas');
+ const { Constants, ContentTypes, EModelEndpoint, ErrorTypes } = require('librechat-data-provider');
+ const {
+@@ -367,7 +367,9 @@ describe('AgentClient - event actor history adapter', () => {
      const skillManifest = [{ id: 'skill-1', name: 'analysis', version: 3 }];
      const skillPrimeResult = {
        skillManifest,
@@ -29,7 +39,7 @@ index 91ce63e75424eeb426fe6ccec91fc4e60ac48305..25dc0a94c76b4b1af1f73b4ce61d32f3
      };
      const primeInvokedSkills = jest.fn().mockResolvedValue(skillPrimeResult);
      const client = Object.create(AgentClient.prototype);
-@@ -373,16 +375,15 @@ describe('AgentClient - event actor history adapter', () => {
+@@ -384,16 +386,15 @@ describe('AgentClient - event actor history adapter', () => {
        compactionSemanticIndex,
      });
  
@@ -55,12 +65,15 @@ index 91ce63e75424eeb426fe6ccec91fc4e60ac48305..25dc0a94c76b4b1af1f73b4ce61d32f3
        fingerprint,
        skillManifest,
        discoveredToolNames: ['deferred_tool'],
-@@ -393,18 +394,31 @@ describe('AgentClient - event actor history adapter', () => {
+@@ -404,19 +405,33 @@ describe('AgentClient - event actor history adapter', () => {
          source: 'skill',
          messages: [
            expect.objectContaining({
--            content: 'Analyze carefully.',
-+            content: expect.stringContaining('\nAnalyze carefully.\n[End skill source]'),
+-            content: buildSkillPrimeMessage({ name: 'analysis', body: 'Analyze carefully.' })
+-              .content,
++            content: expect.stringContaining(
++              buildSkillPrimeMessage({ name: 'analysis', body: 'Analyze carefully.' }).content,
++            ),
 +            id: expect.stringMatching(/^event-actor-skill:[\w-]+$/),
              additional_kwargs: expect.objectContaining({
 +              isMeta: true,
@@ -89,13 +102,65 @@ index 91ce63e75424eeb426fe6ccec91fc4e60ac48305..25dc0a94c76b4b1af1f73b4ce61d32f3
      expect(client.eventActorDiscoveredToolNames).toEqual(['deferred_tool']);
      expect(client.eventActorSummary).toEqual({
        text: 'Earlier compacted context.',
-@@ -486,8 +500,16 @@ describe('AgentClient - event actor history adapter', () => {
+@@ -502,7 +517,7 @@ describe('AgentClient - event actor history adapter', () => {
  
      expect(context.checkpointMessageOverlay.messages).toEqual([
        expect.objectContaining({
--        content: 'Root instructions.',
+-        content: formattedBody,
++        content: buildSkillCarrierText(formattedBody, { skillName: 'analysis' }),
+         additional_kwargs: expect.objectContaining({
+           source: 'skill',
+           skillName: 'analysis',
+@@ -540,10 +555,11 @@ describe('AgentClient - event actor history adapter', () => {
+ 
+     expect(context.checkpointMessageOverlay.messages).toEqual([
+       expect.objectContaining({
+-        content: buildSkillPrimeMessage(
+-          { name: 'root-skill', body: 'Root instructions.' },
+-          'programmatic',
+-        ).content,
++        content: buildSkillCarrierText(
++          buildSkillPrimeMessage({ name: 'root-skill', body: 'Root instructions.' }, 'programmatic')
++            .content,
++          { skillName: 'root-skill', skillId: 'root-skill', skillVersion: 1 },
++        ),
+         additional_kwargs: expect.objectContaining({ skillName: 'root-skill' }),
+       }),
+     ]);
+@@ -602,12 +618,15 @@ describe('AgentClient - event actor history adapter', () => {
+ 
+     expect(context.checkpointMessageOverlay.messages).toEqual([
+       expect.objectContaining({
+-        content: mixedHistorical,
++        content: buildSkillCarrierText(mixedHistorical, { skillName: 'analysis' }),
+         additional_kwargs: expect.objectContaining({ skillName: 'analysis' }),
+       }),
+       expect.objectContaining({
+-        content: buildSkillPrimeMessage({ name: 'root-skill', body: 'Root instructions.' }, 'mixed')
+-          .content,
++        content: buildSkillCarrierText(
++          buildSkillPrimeMessage({ name: 'root-skill', body: 'Root instructions.' }, 'mixed')
++            .content,
++          { skillName: 'root-skill', skillId: 'root-skill', skillVersion: 1 },
++        ),
+         additional_kwargs: expect.objectContaining({ skillName: 'root-skill' }),
+       }),
+     ]);
+@@ -642,12 +661,20 @@ describe('AgentClient - event actor history adapter', () => {
+ 
+     expect(context.checkpointMessageOverlay.messages).toEqual([
+       expect.objectContaining({
+-        content: buildSkillPrimeMessage(
+-          { name: 'root-skill', body: 'Root instructions.' },
+-          'sandbox',
+-          { storedReferences: true },
+-        ).content,
 -        additional_kwargs: expect.objectContaining({ skillName: 'root-skill' }),
-+        content: expect.stringContaining('\nRoot instructions.\n[End skill source]'),
++        content: expect.stringContaining(
++          buildSkillPrimeMessage({ name: 'root-skill', body: 'Root instructions.' }, 'sandbox', {
++            storedReferences: true,
++          }).content,
++        ),
 +        id: expect.stringMatching(/^event-actor-skill:[\w-]+$/),
 +        additional_kwargs: expect.objectContaining({
 +          isMeta: true,
@@ -108,7 +173,7 @@ index 91ce63e75424eeb426fe6ccec91fc4e60ac48305..25dc0a94c76b4b1af1f73b4ce61d32f3
        }),
      ]);
      expect(context.checkpointMessageOverlay.messages).not.toEqual(
-@@ -497,6 +519,17 @@ describe('AgentClient - event actor history adapter', () => {
+@@ -657,6 +684,17 @@ describe('AgentClient - event actor history adapter', () => {
          }),
        ]),
      );
@@ -289,10 +354,10 @@ index 0000000000000000000000000000000000000000..6010fceb17d4d9386b4a610454e13f1c
 +  },
 +);
 diff --git a/packages/api/src/agents/__tests__/skills.test.ts b/packages/api/src/agents/__tests__/skills.test.ts
-index 1f372eb0f836743f495c72d464d40a9378bb18e2..ecd227eeefca72187a127f52e9ad2faa5352ba70 100644
+index a1533b8b7a742da22e1a31fdcbea759c5d5c2492..bc41d4c53561b2f00cedad7d4e271979521e1cf1 100644
 --- a/packages/api/src/agents/__tests__/skills.test.ts
 +++ b/packages/api/src/agents/__tests__/skills.test.ts
-@@ -1,55 +1,3 @@
+@@ -1,58 +1,7 @@
 -/**
 - * Mock the pieces of `@librechat/agents` the installed SDK version may not
 - * export yet — the `Constants.SKILL_TOOL` stub and the tool definitions
@@ -347,8 +412,12 @@ index 1f372eb0f836743f495c72d464d40a9378bb18e2..ecd227eeefca72187a127f52e9ad2faa
 -
  import { Types } from 'mongoose';
  import { logger } from '@librechat/data-schemas';
- import { SkillsScope } from 'librechat-data-provider';
-@@ -1367,11 +1315,7 @@ describe('injectSkillCatalog', () => {
+ import { formatAgentMessages } from '@librechat/agents';
++import { buildSkillCarrierText } from '@librechat/agents';
+ import { SkillsScope, agentsEndpointSchema } from 'librechat-data-provider';
+ import { HumanMessage, AIMessage } from '@librechat/agents/langchain/messages';
+ import {
+@@ -1431,11 +1380,7 @@ describe('injectSkillCatalog', () => {
       * Symmetry check with `initializeAgent`'s call: `injectSkillCatalog`
       * must forward `enableToolOutputReferences` so that if call order
       * ever flips (skills-first), the resulting `bash_tool` description
@@ -361,108 +430,189 @@ index 1f372eb0f836743f495c72d464d40a9378bb18e2..ecd227eeefca72187a127f52e9ad2faa
       */
      const owned = makeSkill('owned-skill', userObjectId);
      const listSkillsByAccess = buildPager([[owned]]);
-@@ -1990,7 +1934,8 @@ describe('injectManualSkillPrimes', () => {
+@@ -1708,9 +1653,14 @@ describe('buildSkillPrimeMessage', () => {
+       expect(replayed).toBeGreaterThan(0);
+       expect(messages[replayed].getType()).toBe('human');
+       const content = messages[replayed].content as string;
+-      expect(content).toBe(buildSkillPrimeMessage(skill).content);
+-      expect(content.startsWith('<skill_instructions>\n')).toBe(true);
+-      expect(content.endsWith('\n</skill_instructions>')).toBe(true);
++      expect(content).toBe(
++        buildSkillCarrierText(String(buildSkillPrimeMessage(skill).content), {
++          skillName: skill.name,
++          historical: true,
++        }),
++      );
++      expect(content).toContain('<skill_instructions>\n');
++      expect(content.endsWith('\n</skill_instructions>\n[End skill source]')).toBe(true);
+       expect(messages[replayed + 1].content).toEqual([
+         { type: 'text', text: 'Quote every message I have sent you.' },
+       ]);
+@@ -1756,8 +1706,12 @@ describe('buildSkillPrimeMessage', () => {
+       expect(formatSkillInstructions({ name: skill.name, body: expected })).toBe(expected);
+       const fromRaw = buildAgentEventActorSkillMessages(bodies)[0];
+       const fromFormatted = buildAgentEventActorSkillMessages(new Map([[skill.name, expected]]))[0];
+-      expect(fromRaw.content).toBe(expected);
+-      expect(fromFormatted.content).toBe(expected);
++      expect(fromRaw.content).toBe(
++        buildSkillCarrierText(String(expected), { skillName: skill.name }),
++      );
++      expect(fromFormatted.content).toBe(
++        buildSkillCarrierText(String(expected), { skillName: skill.name }),
++      );
+       expect(fromFormatted.id).toBe(fromRaw.id);
+       expect(expected).toContain('/mnt/data/skills/docx');
+       expect(expected).toContain('Use absolute paths when invoking bundled scripts');
+@@ -1775,7 +1729,11 @@ describe('buildSkillPrimeMessage', () => {
+         alwaysApplySkillPrimes: [{ name: 'xlsx', body: 'Spreadsheet instructions' }],
+       });
+       expect(messages[0].content).toContain('Skill base directory: /mnt/data/skills/xlsx');
+-      expect(messages[1].content).toBe(buildSkillPrimeMessage(skill).content);
++      expect(messages[1].content).toBe(
++        buildSkillCarrierText(String(buildSkillPrimeMessage(skill).content), {
++          skillName: skill.name,
++        }),
++      );
+       expect(messages[2].content).toBe('Test');
+     });
+ 
+@@ -1809,7 +1767,9 @@ describe('buildSkillPrimeMessage', () => {
+         new Map([[skill.name, skill.body]]),
+         attachedContext,
+       );
+-      expect(overlay[0].content).toBe(expected);
++      expect(overlay[0].content).toBe(
++        buildSkillCarrierText(String(expected), { skillName: skill.name }),
++      );
+ 
+       const messages = [new HumanMessage('Test')];
+       injectSkillPrimes({
+@@ -1817,7 +1777,9 @@ describe('buildSkillPrimeMessage', () => {
+         indexTokenCountMap: undefined,
+         manualSkillPrimes: [{ ...skill, codeFileLocation: 'programmatic' }],
+       });
+-      expect(messages[0].content).toBe(expected);
++      expect(messages[0].content).toBe(
++        buildSkillCarrierText(String(expected), { skillName: skill.name }),
++      );
+ 
+       const sandboxAgent = {
+         codeEnvAvailable: true,
+@@ -1851,10 +1813,13 @@ describe('buildSkillPrimeMessage', () => {
+         [attachedAgent, sandboxAgent],
+       );
+       expect(mixedOverlay.find((m) => m.additional_kwargs.skillName === 'docx')?.content).toBe(
+-        mixed,
++        buildSkillCarrierText(mixed, { skillName: 'docx' }),
+       );
+       expect(mixedOverlay.find((m) => m.additional_kwargs.skillName === 'always')?.content).toBe(
+-        formatSkillInstructions({ name: 'always', body: 'Always instructions' }, 'mixed'),
++        buildSkillCarrierText(
++          formatSkillInstructions({ name: 'always', body: 'Always instructions' }, 'mixed'),
++          { skillName: 'always' },
++        ),
+       );
+ 
+       const sharedMessages = [new HumanMessage('Test')];
+@@ -1864,7 +1829,9 @@ describe('buildSkillPrimeMessage', () => {
+         manualSkillPrimes: [{ ...skill, codeFileLocation: 'programmatic' }],
+         agents: [attachedAgent, sandboxAgent],
+       });
+-      expect(sharedMessages[0].content).toBe(mixed);
++      expect(sharedMessages[0].content).toBe(
++        buildSkillCarrierText(String(mixed), { skillName: skill.name }),
++      );
+     });
+   });
+ 
+@@ -1890,7 +1857,9 @@ describe('buildSkillPrimeMessage', () => {
+         alwaysApplySkillPrimes: [{ name: 'xlsx', body: 'Spreadsheet instructions' }],
+       });
+       expect(messages[0].content).not.toContain('can be improved');
+-      expect(messages[1].content).toBe(guided);
++      expect(messages[1].content).toBe(
++        buildSkillCarrierText(String(guided), { skillName: skill.name }),
++      );
+     });
+ 
+     it('is absent by default and from the event-actor overlay', () => {
+@@ -2336,7 +2305,11 @@ describe('injectManualSkillPrimes', () => {
      expect(result.inserted).toBe(1);
      expect(result.insertIdx).toBe(0);
      expect(messages).toHaveLength(2);
--    expect(messages[0].content).toBe('X means...');
-+    expect(messages[0].content).toContain('X means...');
-+    expect(messages[0].content).toContain('Skill source');
+-    expect(messages[0].content).toBe(buildSkillPrimeMessage(prime('x', 'X means...')).content);
++    expect(messages[0].content).toBe(
++      buildSkillCarrierText(String(buildSkillPrimeMessage(prime('x', 'X means...')).content), {
++        skillName: 'x',
++      }),
++    );
      expect(messages[1]).toBe(userMsg);
      // The prior-index-0 count follows the message it was attached to: now at idx 1.
      expect(result.indexTokenCountMap).toEqual({ 1: 7 });
-@@ -2012,8 +1957,8 @@ describe('injectManualSkillPrimes', () => {
-     expect(messages).toHaveLength(5);
-     expect(messages[0].content).toBe('turn 1 user');
-     expect(messages[1].content).toBe('turn 1 reply');
--    expect(messages[2].content).toBe('A body');
--    expect(messages[3].content).toBe('B body');
-+    expect(messages[2].content).toContain('A body');
-+    expect(messages[3].content).toContain('B body');
-     expect(messages[4].content).toBe('turn 2 user');
-     // idx 0 unchanged, idx 1 unchanged, idx 2 shifts to 4 (+ numPrimes).
-     expect(result.indexTokenCountMap).toEqual({ 0: 1, 1: 2, 4: 3 });
-@@ -2583,8 +2528,8 @@ describe('injectSkillPrimes', () => {
-     });
-     expect(result.inserted).toBe(2);
-     expect(messages).toHaveLength(3);
--    expect(messages[0].content).toBe('legal-body');
--    expect(messages[1].content).toBe('brand-body');
-+    expect(messages[0].content).toContain('legal-body');
-+    expect(messages[1].content).toContain('brand-body');
-     expect(messages[2]).toBe(userMsg);
-   });
+@@ -2962,7 +2935,8 @@ describe('resolveAlwaysApplySkills', () => {
+ describe('injectSkillPrimes', () => {
+   const manual = (name: string, body: string) => ({ name, body });
+   const always = (name: string, body: string) => ({ name, body });
+-  const primed = (name: string) => buildSkillPrimeMessage({ name, body: name }).content;
++  const primed = (name: string) =>
++    buildSkillCarrierText(formatSkillInstructions({ name, body: name }), { skillName: name });
  
-@@ -2629,7 +2574,12 @@ describe('injectSkillPrimes', () => {
-     expect(result.inserted).toBe(3);
-     expect(result.alwaysApplyDropped).toBe(2);
-     // Ordering: [a1, m1, m2, user]
--    expect(messages.map((m) => (m as HumanMessage).content)).toEqual(['a1', 'm1', 'm2', 'user']);
-+    expect(messages.map((m) => (m as HumanMessage).content)).toEqual([
-+      expect.stringContaining('\na1\n'),
-+      expect.stringContaining('\nm1\n'),
-+      expect.stringContaining('\nm2\n'),
-+      'user',
-+    ]);
-   });
- 
-   it('preserves all manual primes when the cap is below their count (budget clamped to 0)', () => {
-@@ -2649,7 +2599,10 @@ describe('injectSkillPrimes', () => {
-     // resolver is responsible for capping manual to MAX_MANUAL_SKILLS before here).
-     expect(result.inserted).toBe(5);
-     const contents = messages.map((m) => (m as HumanMessage).content);
--    expect(contents).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'user']);
-+    expect(contents).toEqual([
-+      ...['m0', 'm1', 'm2', 'm3', 'm4'].map((body) => expect.stringContaining(`\n${body}\n`)),
-+      'user',
-+    ]);
-   });
- 
-   it('uses MAX_PRIMED_SKILLS_PER_TURN as the default combined cap', () => {
-@@ -2692,7 +2645,8 @@ describe('injectSkillPrimes', () => {
-     expect(result.inserted).toBe(1);
+   it('selects the shared model-bound prime set before downstream consumers run', () => {
+     const selected = selectSkillPrimesForTurn({
+@@ -3107,6 +3081,7 @@ describe('injectSkillPrimes', () => {
      expect(result.alwaysApplyDedupedFromManual).toBe(1);
      expect(messages).toHaveLength(2);
--    expect((messages[0] as HumanMessage).content).toBe('manual-body');
-+    expect((messages[0] as HumanMessage).content).toContain('manual-body');
+     expect((messages[0] as HumanMessage).content).toContain('manual-body');
 +    expect(String(messages[0].content).match(/Skill source/g)).toHaveLength(1);
      expect((messages[0] as HumanMessage).additional_kwargs.trigger).toBe('manual');
    });
  
-@@ -2708,7 +2662,11 @@ describe('injectSkillPrimes', () => {
-     expect(result.alwaysApplyDedupedFromManual).toBe(1);
+@@ -3123,8 +3098,14 @@ describe('injectSkillPrimes', () => {
      // Order: always-apply first (distinct), then manual (shared), then user.
      const contents = messages.map((m) => (m as HumanMessage).content);
--    expect(contents).toEqual(['dist-body', 'shared-manual', 'user']);
-+    expect(contents).toEqual([
-+      expect.stringContaining('\ndist-body\n'),
-+      expect.stringContaining('\nshared-manual\n'),
-+      'user',
-+    ]);
+     expect(contents).toEqual([
+-      buildSkillPrimeMessage({ name: 'distinct', body: 'dist-body' }).content,
+-      buildSkillPrimeMessage({ name: 'shared', body: 'shared-manual' }).content,
++      buildSkillCarrierText(
++        String(buildSkillPrimeMessage({ name: 'distinct', body: 'dist-body' }).content),
++        { skillName: 'distinct' },
++      ),
++      buildSkillCarrierText(
++        String(buildSkillPrimeMessage({ name: 'shared', body: 'shared-manual' }).content),
++        { skillName: 'shared' },
++      ),
+       'user',
+     ]);
    });
- 
-   it('dedups before applying the combined cap so the cap reflects real primes', () => {
 diff --git a/packages/api/src/agents/handlers.ts b/packages/api/src/agents/handlers.ts
-index 5ee2bcd359b94a8fad1773b78ec338e10f92a7bf..f76707eb15d62d1f9b2aae05b557edf0c3bd4cd8 100644
+index 50923ed5ad7a5bfd1ee0d6057b6a484efa352524..7382dbd3b251f742be6d7ed75308bcc29e08c8cf 100644
 --- a/packages/api/src/agents/handlers.ts
 +++ b/packages/api/src/agents/handlers.ts
-@@ -5314,7 +5314,9 @@ async function handleSkillToolCall(
-     return filtered;
-   }
- 
--  const injectedMessages: InjectedMessage[] = [buildSkillPrimeMessage({ name: skill.name, body })];
-+  const injectedMessages: InjectedMessage[] = [
-+    buildSkillPrimeMessage({ name: skill.name, body, _id: skill._id, version: skill.version }),
-+  ];
+@@ -5765,10 +5765,14 @@ async function handleSkillToolCall(
+     subagent: mergedConfigurable.executionContext != null,
+   });
+   const injectedMessages: InjectedMessage[] = [
+-    buildSkillPrimeMessage({ name: skill.name, body }, codeFileLocation, {
+-      guidance,
+-      storedReferences: keepsSkillReferences(skill, req?.config),
+-    }),
++    buildSkillPrimeMessage(
++      { name: skill.name, body, _id: skill._id, version: skill.version },
++      codeFileLocation,
++      {
++        guidance,
++        storedReferences: keepsSkillReferences(skill, req?.config),
++      },
++    ),
+   ];
  
    let contentText = `Skill "${args.skillName}" loaded. Follow the instructions below.`;
-   let artifact:
 diff --git a/packages/api/src/agents/provenance.spec.ts b/packages/api/src/agents/provenance.spec.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab345e8fa007f3f5036d1f506b2f1db03c68162a
+index 0000000000000000000000000000000000000000..13a79d4dc0f9540d75dba11e1223ebabc22a46ad
 --- /dev/null
 +++ b/packages/api/src/agents/provenance.spec.ts
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,74 @@
 +import { Types } from 'mongoose';
 +import { HumanMessage } from '@librechat/agents/langchain/messages';
 +import { convertInjectedMessages, projectMessageStructure } from '@librechat/agents';
@@ -500,7 +650,14 @@ index 0000000000000000000000000000000000000000..ab345e8fa007f3f5036d1f506b2f1db0
 +      indexTokenCountMap: undefined,
 +      alwaysApplySkillPrimes: [skill],
 +    });
-+    const actor = buildAgentEventActorSkillMessages(new Map([[skill.name, skill.body]]), [skill]);
++    const actor = buildAgentEventActorSkillMessages(
++      new Map([
++        [
++          skill.name,
++          { body: skill.body, skillId: skill._id.toString(), skillVersion: skill.version },
++        ],
++      ]),
++    );
 +    expect(manual).toHaveLength(2);
 +    for (const message of [model[0], manual[0], always[0], actor[0]]) {
 +      expect(message.getType()).toBe('human');
@@ -530,51 +687,180 @@ index 0000000000000000000000000000000000000000..ab345e8fa007f3f5036d1f506b2f1db0
 +    expect(message.content).toEqual([]);
 +  });
 +});
+diff --git a/packages/api/src/agents/remote/prompt.ts b/packages/api/src/agents/remote/prompt.ts
+index e141f59511f53a27d7bc30b3fa3a36f6901069d3..9598ffeee47174b0504c43496a776d2f346e3fbe 100644
+--- a/packages/api/src/agents/remote/prompt.ts
++++ b/packages/api/src/agents/remote/prompt.ts
+@@ -315,7 +315,7 @@ export interface PrepareResponseRunPromptParams {
+   written?: InternalMessage[];
+   inputMessages: InternalMessage[];
+   /** The instructions of the skills that the previous messages call, by name. */
+-  skills?: Map<string, string>;
++  skills?: Map<string, import('@librechat/agents').SkillBody>;
+   appConfig?: { filters?: FiltersConfig; messageFilter?: MessageFilterConfig };
+   logger?: Pick<Logger, 'warn'>;
+ }
+diff --git a/packages/api/src/agents/responses/continuation.ts b/packages/api/src/agents/responses/continuation.ts
+index e0c5f51684e468fd7ff13101d57267b75432976d..7d04e2f9bb64aa4ac87667bfaccca64993f84f08 100644
+--- a/packages/api/src/agents/responses/continuation.ts
++++ b/packages/api/src/agents/responses/continuation.ts
+@@ -50,7 +50,10 @@ export function formatResponseMessages(
+   preserveReasoningContent = false,
+   preserveTextContent = false,
+   /** The skills of earlier `skill` calls, except those whose instructions this turn adds itself. */
+-  { bodies, fresh }: { bodies?: Map<string, string>; fresh?: Set<string> } = {},
++  {
++    bodies,
++    fresh,
++  }: { bodies?: Map<string, import('@librechat/agents').SkillBody>; fresh?: Set<string> } = {},
+ ): ReturnType<typeof formatAgentMessages> {
+   const aliases = new Map<string, { name: string; itemId?: string }>();
+   let prefix: string | undefined;
 diff --git a/packages/api/src/agents/skillFiles.spec.ts b/packages/api/src/agents/skillFiles.spec.ts
-index dc56f2d75d9efbd93281f6d4502a68f027e5d55a..e00ce37b75a81ecb15d5be40494efdfd80a2c5a8 100644
+index 077216ad8826db698041d2b949899b514ba1e53a..d5b33c70bc2774ad3883b1992ac7ccd44bc950fe 100644
 --- a/packages/api/src/agents/skillFiles.spec.ts
 +++ b/packages/api/src/agents/skillFiles.spec.ts
-@@ -66,7 +66,9 @@ describe('primeInvokedSkills — execute_code capability gate', () => {
+@@ -1,3 +1,6 @@
++function skillBody(value?: import('@librechat/agents').SkillBody) {
++  return typeof value === 'string' ? value : value?.body;
++}
+ jest.mock('@librechat/data-schemas', () => ({
+   ...jest.requireActual('@librechat/data-schemas'),
+   logger: {
+@@ -71,11 +74,15 @@ describe('primeInvokedSkills — execute_code capability gate', () => {
  
      const result = await primeInvokedSkills(deps);
  
--    expect(result.skills?.get('brand-guidelines')).toBe('skill body');
-+    expect(result.skills?.get('brand-guidelines')).toEqual(
-+      expect.objectContaining({ body: 'skill body', skillVersion: 7 }),
-+    );
+-    expect(result.skills?.get('brand-guidelines')).toBe(
++    expect(skillBody(result.skills?.get('brand-guidelines'))).toBe(
+       buildSkillPrimeMessage({ name: 'brand-guidelines', body: 'skill body' }, 'sandbox', {
+         storedReferences: 'scriptless',
+       }).content,
+     );
++    expect(result.skills?.get('brand-guidelines')).toMatchObject({
++      skillId: SKILL_ID.toString(),
++      skillVersion: 7,
++    });
+     expect(result.skillManifest?.[0].contentDigest).toBe(createSkillContentDigest('skill body'));
      expect(deps.listSkillFiles).not.toHaveBeenCalled();
      expect(deps.batchUploadCodeEnvFiles).not.toHaveBeenCalled();
-   });
-@@ -884,7 +886,14 @@ describe('primeInvokedSkillsForProfiles', () => {
+@@ -109,7 +116,7 @@ describe('primeInvokedSkills — execute_code capability gate', () => {
  
-     const result = await primeInvokedSkillsForProfiles(deps);
+       expect(deps.getSkillByName).not.toHaveBeenCalled();
+       expect(deps.listSkillFiles).not.toHaveBeenCalled();
+-      expect(skills?.get('brand-guidelines')).toContain('loaded body');
++      expect(skillBody(skills?.get('brand-guidelines'))).toContain('loaded body');
+       expect(skillManifest).toMatchObject([{ id: loaded.id, version: SKILL_VERSION }]);
+     });
  
--    expect(result.skills).toEqual(new Map([['brand-guidelines', 'skill body']]));
-+    expect(result.skills).toEqual(
-+      new Map([
-+        [
-+          'brand-guidelines',
-+          expect.objectContaining({ body: 'skill body', skillId: SKILL_ID.toString() }),
-+        ],
-+      ]),
+@@ -154,7 +161,7 @@ describe('primeInvokedSkills — execute_code capability gate', () => {
+       });
+ 
+     const guided = await primeInvokedSkills(learning());
+-    expect(guided.skills?.get('brand-guidelines')).toBe(
++    expect(skillBody(guided.skills?.get('brand-guidelines'))).toBe(
+       buildSkillPrimeMessage(skill, 'sandbox', { guidance: true }).content,
+     );
+     expect(guided.skillManifest?.[0].contentDigest).toBe(createSkillContentDigest('skill body'));
+@@ -162,7 +169,9 @@ describe('primeInvokedSkills — execute_code capability gate', () => {
+     const triggered = {};
+     captureChatTurnOrigin(triggered, { triggered: true });
+     const unguided = await primeInvokedSkills(learning(triggered));
+-    expect(unguided.skills?.get('brand-guidelines')).toBe(buildSkillPrimeMessage(skill).content);
++    expect(skillBody(unguided.skills?.get('brand-guidelines'))).toBe(
++      buildSkillPrimeMessage(skill).content,
 +    );
-     expect(result.skillManifest).toEqual([
-       {
-         id: SKILL_ID.toString(),
+   });
+ 
+   it('enters the batch-upload path when codeEnvAvailable is true', async () => {
+@@ -798,7 +807,7 @@ describe('primeInvokedSkills: files under references/', () => {
+     expect(initialSessions?.get('execute_code')?.files?.map(({ name }) => name)).toEqual([
+       'skills/brand-guidelines/scripts/run.py',
+     ]);
+-    expect(skills?.get('brand-guidelines')).toContain(
++    expect(skillBody(skills?.get('brand-guidelines'))).toContain(
+       'not in the code environment, so commands and scripts cannot open them. Read them with `read_file` at "skills/brand-guidelines/references/{file}"',
+     );
+   });
+@@ -816,11 +825,11 @@ describe('primeInvokedSkills: files under references/', () => {
+     expect(scriptless.sent).toEqual([
+       ['skills/brand-guidelines/SKILL.md', 'skills/brand-guidelines/assets/logo.svg'],
+     ]);
+-    const text = withScripts.skills?.get('brand-guidelines');
++    const text = skillBody(withScripts.skills?.get('brand-guidelines'));
+     expect(text).toContain(
+       'Read files under references/ with `read_file` at "skills/brand-guidelines/references/{file}". Commands and scripts can open them only if this skill has files under scripts/.',
+     );
+-    expect(without.skills?.get('brand-guidelines')).toBe(text);
++    expect(skillBody(without.skills?.get('brand-guidelines'))).toBe(text);
+   });
+ 
+   it.each([
+@@ -838,7 +847,7 @@ describe('primeInvokedSkills: files under references/', () => {
+     const { skills } = await primeInvokedSkills(deps);
+ 
+     expect(sent.flat()).toContain('skills/brand-guidelines/references/style.md');
+-    expect(skills?.get('brand-guidelines')).not.toContain('read_file');
++    expect(skillBody(skills?.get('brand-guidelines'))).not.toContain('read_file');
+   });
+ 
+   it('cause no upload at all when the skill has nothing else', async () => {
+@@ -1109,8 +1118,13 @@ describe('primeInvokedSkillsForProfiles', () => {
+       new Map([
+         [
+           'brand-guidelines',
+-          buildSkillPrimeMessage({ name: 'brand-guidelines', body: 'skill body' }, 'sandbox')
+-            .content,
++          expect.objectContaining({
++            skillId: SKILL_ID.toString(),
++            body: buildSkillPrimeMessage(
++              { name: 'brand-guidelines', body: 'skill body' },
++              'sandbox',
++            ).content,
++          }),
+         ],
+       ]),
+     );
+@@ -1150,12 +1164,12 @@ describe('primeInvokedSkillsForProfiles', () => {
+       ],
+     });
+ 
+-    expect(result.skills?.get('brand-guidelines')).toBe(
++    expect(skillBody(result.skills?.get('brand-guidelines'))).toBe(
+       buildSkillPrimeMessage({ name: 'brand-guidelines', body: 'skill body' }, 'programmatic', {
+         storedReferences: 'scriptless',
+       }).content,
+     );
+-    expect(result.skills?.get('brand-guidelines')).toContain(
++    expect(skillBody(result.skills?.get('brand-guidelines'))).toContain(
+       'Skill base directory: $LIBRECHAT_CODE_DATA_DIR/skills/brand-guidelines',
+     );
+   });
+@@ -1204,8 +1218,8 @@ describe('primeInvokedSkillsForProfiles', () => {
+       'mixed',
+       { storedReferences: 'scriptless' },
+     ).content;
+-    expect(attachedFirst.skills?.get('brand-guidelines')).toBe(expected);
+-    expect(sandboxFirst.skills?.get('brand-guidelines')).toBe(expected);
++    expect(skillBody(attachedFirst.skills?.get('brand-guidelines'))).toBe(expected);
++    expect(skillBody(sandboxFirst.skills?.get('brand-guidelines'))).toBe(expected);
+     expect(expected).toContain(
+       'Skill base directory: ${LIBRECHAT_CODE_DATA_DIR:-/mnt/data}/skills/brand-guidelines',
+     );
 diff --git a/packages/api/src/agents/skillFiles.ts b/packages/api/src/agents/skillFiles.ts
-index d5b5d8a1f6ca00d86caf40977e35c29d7132355d..bf6f0e9006275e95ee45ac507b52d55f31541512 100644
+index 16c1829699866b9bf4872af8e940a2aa7b1ef58a..8728e9ceb24d7fc3761ce63fdc3c51fb2d8a0255 100644
 --- a/packages/api/src/agents/skillFiles.ts
 +++ b/packages/api/src/agents/skillFiles.ts
-@@ -7,7 +7,7 @@ import {
+@@ -8,7 +8,7 @@ import {
    type CodeEnvRef,
    type CodeEnvRefMap,
  } from 'librechat-data-provider';
 -import type { CodeEnvFile, ToolSessionMap, CodeSessionContext } from '@librechat/agents';
 +import type { CodeEnvFile, ToolSessionMap, CodeSessionContext, SkillBody } from '@librechat/agents';
+ import type { SkillLearningMode } from 'librechat-data-provider';
  import type { Types } from 'mongoose';
- import type { ServerRequest } from '~/types';
- import {
-@@ -734,7 +734,7 @@ export interface PrimeInvokedSkillsResult {
+ import type { SkillInstructionLocation, ResolvedSkillPrime } from './skills';
+@@ -909,7 +909,7 @@ export interface PrimeInvokedSkillsResult {
    initialSessions?: ToolSessionMap;
    /** Pre-resolved skill bodies keyed by skill name. Passed to formatAgentMessages
     *  so it can reconstruct HumanMessages at the right position in the message sequence. */
@@ -583,29 +869,35 @@ index d5b5d8a1f6ca00d86caf40977e35c29d7132355d..bf6f0e9006275e95ee45ac507b52d55f
    /** Exact records resolved under the current request's ACL. */
    skillManifest?: Array<{
      id: string;
-@@ -772,7 +772,7 @@ export async function primeInvokedSkills(
+@@ -947,7 +947,7 @@ export async function primeInvokedSkills(
      return {};
    }
  
 -  const skills = new Map<string, string>();
 +  const skills = new Map<string, SkillBody>();
- 
-   // Phase 1: Resolve all skills in parallel (DB lookups)
-   const resolveResults = await Promise.allSettled(
-@@ -793,7 +793,11 @@ export async function primeInvokedSkills(
-   for (const r of resolveResults) {
-     if (r.status === 'fulfilled' && r.value) {
-       assertStoredSkillBodyAllowed(r.value, deps.req);
--      skills.set(r.value.name, r.value.body);
+   const accessible = new Map(deps.accessibleSkillIds.map((id) => [id.toString(), id]));
+   const loaded = new Map<string, TurnSkill>();
+   for (const skill of deps.resolvedSkills ?? []) {
+@@ -987,13 +987,14 @@ export async function primeInvokedSkills(
+         skill: r.value,
+         authoring: deps.skillAuthoringAvailable === true,
+       });
+-      skills.set(
+-        r.value.name,
+-        formatSkillInstructions(r.value, instructionLocation, {
 +      skills.set(r.value.name, {
-+        body: r.value.body,
 +        skillId: r.value._id.toString(),
 +        skillVersion: r.value.version,
++        body: formatSkillInstructions(r.value, instructionLocation, {
+           guidance,
+           storedReferences: keepsSkillReferences(r.value, deps.req.config),
+         }),
+-      );
 +      });
        resolvedSkills.push(r.value);
-     } else if (r.status === 'rejected') {
-       logger.warn('[primeInvokedSkills] Skill resolution failed:', getSafeErrorMetadata(r.reason));
-@@ -1037,7 +1041,7 @@ export async function primeInvokedSkillsForProfiles(
+       /** History primes resolve by name, so the gate checks the record that actually ran. */
+       noteSkillUsed(deps.req, r.value);
+@@ -1247,7 +1248,7 @@ export async function primeInvokedSkillsForProfiles(
    );
  
    let initialSessions: ToolSessionMap | undefined;
@@ -614,7 +906,7 @@ index d5b5d8a1f6ca00d86caf40977e35c29d7132355d..bf6f0e9006275e95ee45ac507b52d55f
    const skillManifestByName = new Map<
      string,
      NonNullable<PrimeInvokedSkillsResult['skillManifest']>[number]
-@@ -1056,7 +1060,7 @@ export async function primeInvokedSkillsForProfiles(
+@@ -1266,7 +1267,7 @@ export async function primeInvokedSkillsForProfiles(
        if (
          (existingIdentity != null &&
            JSON.stringify(existingIdentity) !== JSON.stringify(identity)) ||
@@ -624,22 +916,23 @@ index d5b5d8a1f6ca00d86caf40977e35c29d7132355d..bf6f0e9006275e95ee45ac507b52d55f
          throw new Error(`Skill "${name}" changed while execution profiles were initialized`);
        }
 diff --git a/packages/api/src/agents/skills.ts b/packages/api/src/agents/skills.ts
-index 7de9d671177a605efb6e44c5602bb1c15777aca0..de015b172655e6d91794847a7c6032fc214ca410 100644
+index 7b3aab7cd11ce599beff00851ba5277689de3924..9e84f704288f3810dc67351a34bb3326acb98f30 100644
 --- a/packages/api/src/agents/skills.ts
 +++ b/packages/api/src/agents/skills.ts
-@@ -1,13 +1,18 @@
+@@ -1,6 +1,11 @@
  import { logger } from '@librechat/data-schemas';
  import { HumanMessage } from '@librechat/agents/langchain/messages';
- import { SkillsScope, isEphemeralAgentId, resolveAgentSkillsScope } from 'librechat-data-provider';
 -import { formatSkillCatalog, SkillToolDefinition, ReadFileToolDefinition } from '@librechat/agents';
 +import {
++  buildSkillCarrierText,
 +  formatSkillCatalog,
 +  SkillToolDefinition,
 +  ReadFileToolDefinition,
-+  buildSkillCarrierText,
 +} from '@librechat/agents';
- import type {
-   Agent,
+ import {
+   SkillsScope,
+   isEphemeralAgentId,
+@@ -14,7 +19,7 @@ import type {
    CodeWorkspaceOperation,
    CodeWorkspaceDescriptor,
  } from 'librechat-data-provider';
@@ -648,20 +941,16 @@ index 7de9d671177a605efb6e44c5602bb1c15777aca0..de015b172655e6d91794847a7c6032fc
  import type { BaseMessage } from '@librechat/agents/langchain/messages';
  import type { AppConfig } from '@librechat/data-schemas';
  import type { Types } from 'mongoose';
-@@ -913,35 +918,54 @@ export async function injectSkillCatalog(
-  *  - `handleSkillToolCall` for model-invoked skills — called from the tool
+@@ -1272,7 +1277,7 @@ export function formatSkillInstructions(
   *    execution handler.
   */
--export function buildSkillPrimeMessage(skill: { name: string; body: string }): InjectedMessage {
-+export function buildSkillPrimeMessage(skill: {
-+  name: string;
-+  body: string;
-+  _id?: { toString(): string };
-+  version?: number;
-+}): InjectedMessage {
-   return {
-     role: 'user',
-     content: skill.body,
+ export function buildSkillPrimeMessage(
+-  skill: { name: string; body: string },
++  skill: SkillPrimeInput,
+   location: SkillInstructionLocation = 'sandbox',
+   options?: SkillInstructionOptions,
+ ): InjectedMessage {
+@@ -1282,19 +1287,28 @@ export function buildSkillPrimeMessage(
      isMeta: true,
      source: SKILL_MESSAGE_SOURCE,
      skillName: skill.name,
@@ -674,57 +963,55 @@ index 7de9d671177a605efb6e44c5602bb1c15777aca0..de015b172655e6d91794847a7c6032fc
  export function buildAgentEventActorSkillMessages(
 -  skills: ReadonlyMap<string, string>,
 +  skills: ReadonlyMap<string, SkillBody>,
-+  primes: readonly ResolvedSkillPrime[] = [],
+   sources?: SkillInstructionLocationSource | Iterable<SkillInstructionLocationSource>,
  ): HumanMessage[] {
--  return [...skills.entries()]
-+  const sources = new Map(skills);
-+  for (const prime of primes) {
-+    sources.set(prime.name, {
-+      body: prime.body,
-+      skillId: prime._id.toString(),
-+      skillVersion: prime.version,
-+    });
-+  }
-+  return [...sources.entries()]
+   const location = resolveOptionalSkillInstructionLocation(sources);
+   return [...skills.entries()]
      .sort(([left], [right]) => left.localeCompare(right))
--    .map(
--      ([name, body]) =>
--        new HumanMessage({
--          id: `event-actor-skill:${createSkillContentDigest(`${name}\0${body}`)}`,
--          content: body,
--          additional_kwargs: {
--            isMeta: true,
--            source: SKILL_MESSAGE_SOURCE,
--            trigger: SKILL_TRIGGER_MODEL,
--            skillName: name,
--          },
--        }),
--    );
+-    .map(([name, body]) => {
+-      const content = formatSkillInstructions({ name, body }, location);
 +    .map(([name, resolved]) => {
-+      const body = typeof resolved === 'string' ? resolved : resolved.body;
-+      const source = { ...(typeof resolved === 'string' ? {} : resolved), skillName: name };
-+      return new HumanMessage({
-+        id: `event-actor-skill:${createSkillContentDigest(`${name}\0${body}`)}`,
-+        content: buildSkillCarrierText(body, source),
-+        additional_kwargs: {
-+          isMeta: true,
-+          source: SKILL_MESSAGE_SOURCE,
-+          trigger: SKILL_TRIGGER_MODEL,
-+          skillName: name,
++      const source =
++        typeof resolved === 'string'
++          ? { body: resolved, skillId: undefined, skillVersion: undefined }
++          : resolved;
++      const content = buildSkillCarrierText(
++        formatSkillInstructions({ name, body: source.body }, location),
++        { skillName: name, skillId: source.skillId, skillVersion: source.skillVersion },
++      );
+       return new HumanMessage({
+         id: `event-actor-skill:${createSkillContentDigest(`${name}\0${content}`)}`,
+         content,
+@@ -1303,6 +1317,8 @@ export function buildAgentEventActorSkillMessages(
+           source: SKILL_MESSAGE_SOURCE,
+           trigger: SKILL_TRIGGER_MODEL,
+           skillName: name,
 +          skillId: source.skillId,
 +          skillVersion: source.skillVersion,
-+        },
-+      });
-+    });
- }
- 
- export interface ResolveManualSkillsParams {
-@@ -1345,18 +1369,19 @@ export async function resolveAlwaysApplySkills(
+         },
+       });
+     });
+@@ -1763,19 +1779,34 @@ export async function resolveAlwaysApplySkills(
    return resolved;
  }
  
 +type SkillPrimeInput = Pick<ResolvedSkillPrime, 'name' | 'body'> &
-+  Partial<Pick<ResolvedSkillPrime, '_id' | 'version'>>;
++  Partial<
++    Pick<
++      ResolvedSkillPrime,
++      '_id' | 'version' | 'codeFileLocation' | 'guidance' | 'storedReferences'
++    >
++  >;
++
++function primeContent(p: SkillPrimeInput, location?: SkillInstructionLocation): string {
++  return buildSkillCarrierText(
++    formatSkillInstructions(p, location, {
++      guidance: p.guidance,
++      storedReferences: p.storedReferences,
++    }),
++    { skillName: p.name, skillId: p._id?.toString(), skillVersion: p.version },
++  );
++}
 +
  export interface InjectManualSkillPrimesParams {
    /** Formatted LangChain messages produced by `formatAgentMessages`. Mutated in place. */
@@ -739,21 +1026,21 @@ index 7de9d671177a605efb6e44c5602bb1c15777aca0..de015b172655e6d91794847a7c6032fc
 +   * Resolved skill primes to splice in, retaining source identity when known.
 +   * Minimal callers may omit identity; the carrier marks it unknown.
     */
--  manualSkillPrimes: Pick<ResolvedManualSkill, 'name' | 'body'>[];
+-  manualSkillPrimes: (Pick<ResolvedManualSkill, 'name' | 'body'> &
+-    Partial<Pick<ResolvedManualSkill, 'codeFileLocation' | 'guidance' | 'storedReferences'>>)[];
 +  manualSkillPrimes: SkillPrimeInput[];
- }
- 
- export interface InjectManualSkillPrimesResult {
-@@ -1418,12 +1443,18 @@ export function injectManualSkillPrimes(
+   /** Default runtime code-file root when individual primes do not specify one. */
+   codeFileLocation?: SkillInstructionLocation;
+   /** Reachable agents sharing `initialMessages`; overrides per-agent prime location when mixed. */
+@@ -1841,15 +1872,14 @@ export function injectManualSkillPrimes(
    const primeMessages = manualSkillPrimes.map(
      (p) =>
        new HumanMessage({
--        content: p.body,
-+        content: buildSkillCarrierText(p.body, {
-+          skillName: p.name,
-+          skillId: p._id?.toString(),
-+          skillVersion: p.version,
-+        }),
+-        content: formatSkillInstructions(p, p.codeFileLocation ?? params.codeFileLocation, {
+-          guidance: p.guidance,
+-          storedReferences: p.storedReferences,
+-        }),
++        content: primeContent(p, p.codeFileLocation ?? params.codeFileLocation),
          additional_kwargs: {
            isMeta: true,
            source: SKILL_MESSAGE_SOURCE,
@@ -764,31 +1051,43 @@ index 7de9d671177a605efb6e44c5602bb1c15777aca0..de015b172655e6d91794847a7c6032fc
          },
        }),
    );
-@@ -1464,9 +1495,9 @@ export interface InjectSkillPrimesParams {
+@@ -1891,15 +1921,9 @@ export interface InjectSkillPrimesParams {
    /** Per-index token count map returned by `formatAgentMessages`. */
    indexTokenCountMap: Record<number, number> | undefined;
    /** Resolved manual-invocation primes ($-popover). */
--  manualSkillPrimes?: Pick<ResolvedManualSkill, 'name' | 'body'>[];
+-  manualSkillPrimes?: (Pick<ResolvedManualSkill, 'name' | 'body'> &
+-    Partial<
+-      Pick<ResolvedManualSkill, '_id' | 'codeFileLocation' | 'guidance' | 'storedReferences'>
+-    >)[];
 +  manualSkillPrimes?: SkillPrimeInput[];
    /** Resolved `always-apply` primes (frontmatter-driven, auto-applied every turn). */
--  alwaysApplySkillPrimes?: Pick<ResolvedAlwaysApplySkill, 'name' | 'body'>[];
+-  alwaysApplySkillPrimes?: (Pick<ResolvedAlwaysApplySkill, 'name' | 'body'> &
+-    Partial<
+-      Pick<ResolvedAlwaysApplySkill, '_id' | 'codeFileLocation' | 'guidance' | 'storedReferences'>
+-    >)[];
 +  alwaysApplySkillPrimes?: SkillPrimeInput[];
-   /**
-    * Combined ceiling on primes per turn. Defaults to
-    * `MAX_PRIMED_SKILLS_PER_TURN`. When the sum of `manualSkillPrimes` +
-@@ -1617,14 +1648,20 @@ export function injectSkillPrimes(params: InjectSkillPrimesParams): InjectSkillP
-     indexTokenCountMap = shifted;
+   /** Default runtime code-file root when individual primes do not specify one. */
+   codeFileLocation?: SkillInstructionLocation;
+   /** Reachable agents sharing `initialMessages`; overrides per-agent prime location when mixed. */
+@@ -2055,24 +2079,16 @@ export function injectSkillPrimes(params: InjectSkillPrimesParams): InjectSkillP
    }
  
--  const buildPrime = (p: { name: string; body: string }, trigger: SkillTrigger): HumanMessage =>
+   const sharedLocation = resolveOptionalSkillInstructionLocation(params.agents);
+-  const buildPrime = (
+-    p: Pick<
+-      ResolvedSkillPrime,
+-      'name' | 'body' | 'codeFileLocation' | 'guidance' | 'storedReferences'
+-    >,
+-    trigger: SkillTrigger,
+-  ): HumanMessage =>
 +  const buildPrime = (p: SkillPrimeInput, trigger: SkillTrigger): HumanMessage =>
      new HumanMessage({
--      content: p.body,
-+      content: buildSkillCarrierText(p.body, {
-+        skillName: p.name,
-+        skillId: p._id?.toString(),
-+        skillVersion: p.version,
-+      }),
+-      content: formatSkillInstructions(
+-        p,
+-        sharedLocation ?? p.codeFileLocation ?? params.codeFileLocation,
+-        { guidance: p.guidance, storedReferences: p.storedReferences },
+-      ),
++      content: primeContent(p, sharedLocation ?? p.codeFileLocation ?? params.codeFileLocation),
        additional_kwargs: {
          isMeta: true,
          source: SKILL_MESSAGE_SOURCE,
