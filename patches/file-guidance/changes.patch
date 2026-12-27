@@ -71,7 +71,7 @@ index f9cdf1768d9b18933b9aa1fdebba0137c776e003..78136b675adbc6f7e23cf272f64ce943
      const result = registerFileAuthoringTools({
        toolRegistry: makeRegistry(),
 diff --git a/packages/api/src/agents/tools.ts b/packages/api/src/agents/tools.ts
-index ecf400f00370d42f12115a21e704515f6e36d39c..d4b437abaa79eb383c7929b24497b4d33ea2e9d0 100644
+index ecf400f00370d42f12115a21e704515f6e36d39c..172b895969bb227608b187a6323740ae796ae36f 100644
 --- a/packages/api/src/agents/tools.ts
 +++ b/packages/api/src/agents/tools.ts
 @@ -896,13 +896,20 @@ const LIST_WORKSPACE_FILES_TOOL_DEF: LCTool = Object.freeze({
@@ -84,7 +84,7 @@ index ecf400f00370d42f12115a21e704515f6e36d39c..d4b437abaa79eb383c7929b24497b4d3
 +const SKILL_SANDBOX_CREATE_FILE_GUIDANCE = `Non-skills paths target the code-execution sandbox when enabled. ${SANDBOX_CREATE_FILE_GUIDANCE}`;
 +
 +const INTERNAL_FILE_EXPORT_GUIDANCE =
-+  'Do not export prompts, receipts, bridge scripts or report copies solely for internal processing or recordkeeping. A callback completion notice is not a request for attachments. Read needed excerpts from the authorized original workspace instead of recreating sandbox files via base64. Never hide files or change extensions to evade collection.';
++  'Do not export prompts, receipts, bridge scripts or report copies for internal use. A callback completion notice is not a request for attachments. Read needed excerpts from the authorized original workspace instead of recreating sandbox files via base64. Never hide files or change extensions to evade collection.';
 +
  const SKILL_CREATE_FILE_PARAMETERS: LCTool['parameters'] = Object.freeze({
    type: 'object',
@@ -107,25 +107,14 @@ index ecf400f00370d42f12115a21e704515f6e36d39c..d4b437abaa79eb383c7929b24497b4d3
      },
      content: {
        type: 'string',
-@@ -1019,26 +1025,22 @@ const CODE_EDIT_FILE_PARAMETERS: LCTool['parameters'] = Object.freeze({
+@@ -1019,26 +1025,20 @@ const CODE_EDIT_FILE_PARAMETERS: LCTool['parameters'] = Object.freeze({
    required: ['path'],
  }) as LCTool['parameters'];
  
 -const SKILL_CREATE_FILE_DESCRIPTION = `Create a new file, or overwrite an existing file with explicit intent.
--
--Use for new files and full rewrites. Requires overwrite: true to replace existing files.
--
--Paths starting with "skills/" write skill files:
--- skills/{skillName}/SKILL.md - main instructions; keep it lean with YAML frontmatter, trigger-friendly description, workflow steps, and short snippets.
--- skills/{skillName}/references/{file} - docs, schemas, examples for read_file. If scripts open them, set code-env-references: true in SKILL.md frontmatter.
--- skills/{skillName}/scripts/{file} - helper scripts.
--- skills/{skillName}/assets/{file} - static assets.
--- skills/{skillName}/templates/{file} - output templates, HTML/CSS/JS dashboards.
--
--For SKILL.md, frontmatter name must match {skillName}; create skills/{newName}/SKILL.md to rename. Put large runnable artifacts in files such as templates/template.html, and have SKILL.md say when to use them.
 +const SKILL_CREATE_FILE_DESCRIPTION = `Create or fully rewrite a file. Replacing requires overwrite: true.
  
--Non-skills paths target the code-execution sandbox when enabled. Prefer /mnt/data/{file}.`;
+-Use for new files and full rewrites. Requires overwrite: true to replace existing files.
 +Under skills/{skillName}/:
 +- SKILL.md: lean instructions, YAML frontmatter, trigger-friendly description, steps and snippets. The frontmatter name must match {skillName}.
 +- references/{file}: docs, schemas and examples for read_file. If scripts open them, set code-env-references: true in SKILL.md.
@@ -135,27 +124,37 @@ index ecf400f00370d42f12115a21e704515f6e36d39c..d4b437abaa79eb383c7929b24497b4d3
 +To rename, create skills/{newName}/SKILL.md. Put large artifacts in e.g. templates/template.html and explain when to use them.
 +${SKILL_SANDBOX_CREATE_FILE_GUIDANCE}`;
  
--const CODE_CREATE_FILE_DESCRIPTION = `Create a new file, or overwrite an existing file with explicit intent.
+-Paths starting with "skills/" write skill files:
+-- skills/{skillName}/SKILL.md - main instructions; keep it lean with YAML frontmatter, trigger-friendly description, workflow steps, and short snippets.
+-- skills/{skillName}/references/{file} - docs, schemas, examples for read_file. If scripts open them, set code-env-references: true in SKILL.md frontmatter.
+-- skills/{skillName}/scripts/{file} - helper scripts.
+-- skills/{skillName}/assets/{file} - static assets.
+-- skills/{skillName}/templates/{file} - output templates, HTML/CSS/JS dashboards.
+-
+-For SKILL.md, frontmatter name must match {skillName}; create skills/{newName}/SKILL.md to rename. Put large runnable artifacts in files such as templates/template.html, and have SKILL.md say when to use them.
+-
+-Non-skills paths target the code-execution sandbox when enabled. Prefer /mnt/data/{file}.`;
 +const CODE_CREATE_FILE_DESCRIPTION = `Create a new file or rewrite more than half a file. Requires overwrite: true to replace existing files; refuses otherwise.
  
+-const CODE_CREATE_FILE_DESCRIPTION = `Create a new file, or overwrite an existing file with explicit intent.
+-
 -Use for new files and full rewrites where the change is larger than half the file. Requires overwrite: true to replace existing files. Refuses otherwise.
-+Targets code-execution sandbox paths. ${SANDBOX_CREATE_FILE_GUIDANCE}
- 
+-
 -Targets code-execution sandbox paths. Prefer /mnt/data/{file} for files that should remain available to later sandbox calls.
-+${INTERNAL_FILE_EXPORT_GUIDANCE}
++Targets code-execution sandbox paths. ${SANDBOX_CREATE_FILE_GUIDANCE}
  
  Very long content can exceed the streamed tool-argument limit (64 KB by default) and fail the call. For large files, create the file with its first section, then extend it with edit_file.`;
  
-@@ -1153,6 +1155,8 @@ const ATTACHED_CODE_CREATE_FILE_DESCRIPTION = `Create a new file in the selected
+@@ -1153,6 +1153,8 @@ const ATTACHED_CODE_CREATE_FILE_DESCRIPTION = `Create a new file in the selected
  
  Use a path in the form "workspace/{relativePath}". Requires overwrite: true to replace an existing file and refuses otherwise. To change part of a file, use edit_file.
  
-+Keep authorized persistent project files in this workspace, not in an execution-scoped artifact directory. Do not create report copies or execution prompts solely for internal recordkeeping; a callback completion notice is not a request for attachments.
++Keep authorized persistent project files in this workspace, not in an execution-scoped artifact directory.
 +
  Very long content can exceed the streamed tool-argument limit (64 KB by default). The attached workspace also limits each write to 1 MiB. Keep each call bounded.`;
  
  const ATTACHED_CODE_EDIT_FILE_DESCRIPTION = `Apply one or more ordered text replacements to an existing file in the selected attached environment.
-@@ -1160,8 +1164,8 @@ const ATTACHED_CODE_EDIT_FILE_DESCRIPTION = `Apply one or more ordered text repl
+@@ -1160,8 +1162,8 @@ const ATTACHED_CODE_EDIT_FILE_DESCRIPTION = `Apply one or more ordered text repl
  Use a path in the form "workspace/{relativePath}". Every old_text must match exactly one location, including whitespace, unless that edit sets replace_all. Copy it from read_file without the line numbers. Put several changes to one file in edits: they apply in order, and the entire batch commits atomically or makes no change. Up to 100 replacements and 1 MiB of edit text are allowed. A failure names every edit that did not apply and why, and may quote the current text; correct those edits and retry.`;
  
  const ATTACHED_SKILL_CREATE_FILE_DESCRIPTION = `${SKILL_CREATE_FILE_DESCRIPTION.replace(
@@ -166,7 +165,7 @@ index ecf400f00370d42f12115a21e704515f6e36d39c..d4b437abaa79eb383c7929b24497b4d3
  )}`;
  
  const ATTACHED_SKILL_EDIT_FILE_DESCRIPTION = `Apply targeted text replacements to an existing file.
-@@ -1182,8 +1186,8 @@ function attachedFileAuthoringParameters(
+@@ -1182,8 +1184,8 @@ function attachedFileAuthoringParameters(
        path: {
          type: 'string',
          description: includeSkillFileInstructions

@@ -1,43 +1,40 @@
 # 行为映射与替代边界
 
-本表吸收独立文档提交 `2e79586e547131de06494bed2f3274f4745ca435` 的 26 行状态记录，并保留完整 fork 源 `38c026db83d0ca12a067083b5c1551c1bca2754b` 的来源信息。执行基线固定为 upstream main `94707095c46a8b656f3a0e37ea8829fc5dbababe`（v0.9.0-rc1）；原记录对 upstream dev `0eadbc45b1304b5986ce1c324bfda1421faaabfe` 的比较只作为历史来源。
+本表参考独立文档提交 `2e79586e547131de06494bed2f3274f4745ca435` 的状态记录，并保留完整 fork 源 `38c026db83d0ca12a067083b5c1551c1bca2754b` 的来源信息。执行基线固定为 upstream main `94707095c46a8b656f3a0e37ea8829fc5dbababe`（v0.9.0-rc1）；原记录对 upstream dev `0eadbc45b1304b5986ce1c324bfda1421faaabfe` 的比较只作为历史来源。
 
 `manifest.json` 是唯一执行顺序。本表按原行为记录顺序展示映射，目录内 README 记录完整来源 SHA、后续修正、依赖及维护合同，`tests.json` 指向生成应用中的实际检查入口。
 
-| 原行为行 | 当前责任组 | 状态 | 保留或替代边界 |
+| 行为 | 当前责任组 | 状态 | 保留或替代边界 |
 | --- | --- | --- | --- |
-| 1. Foreground/online stream recovery | [stream-recovery](../patches/stream-recovery/README.md) | keep | frozen-OPEN、attachment/epoch fence、缺失与读取失败、online rearm；上游局部 reconnect 不等价。 |
-| 2. Terminal recovery budget | [stream-recovery](../patches/stream-recovery/README.md) | keep | 默认、自定义、零预算及已有 stream 的晚到策略；与恢复共用状态机，不退回固定 MAX_RETRIES。 |
-| 3. Edited response prefixes and fold decisions | [retained-prefix](../patches/retained-prefix/README.md) | keep | 服务端 capture/admission、provenance、恰好一次投影、fold 三态、multipart/index/phase 及全部终态调用方。 |
-| 4. Running subagent snapshots | [subagent-snapshots](../patches/subagent-snapshots/README.md) | keep | 稀疏 parent-message 快照、归属、memory/Redis 与客户端重建；不同于上游持久 task journal。 |
-| 5. Auto-scroll on revisit and history replacement | [autoscroll](../patches/autoscroll/README.md) | keep | 显式发送与恢复 identity、导航 readiness、手动 detach 和历史替换后的 bottom-follow。 |
-| 6. Summary/reasoning normalization and usable checkpoints | [summary-checkpoints](../patches/summary-checkpoints/README.md) | keep | 多块/空 reasoning、失败/空白/legacy stub 拒绝和保留不确定性的摘要指引。 |
-| 7. SDK summary coverage consumers | [summary-checkpoints](../patches/summary-checkpoints/README.md) | keep | coverage.retainedFromMessageId 的消息/actor 存储、冷 parent-chain 读取、可信 warm overlay 和旧摘要 fallback；包含 PR #14 后续修正。 |
-| 8. Skill source and assistant phases | [skill-provenance](../patches/skill-provenance/README.md) | keep | source identity/version、历史版本不确定性和 commentary/final 经转换、聚合及 reload 保真。 |
-| 9. Schema-aware PTC intent | [ptc-invocation](../patches/ptc-invocation/README.md) | keep | 按实际 callee schema 去除 UI intent，保留业务 intent、校验与 rich result；基线已有的 helper 不重复携带。 |
-| 10. PTC protocol error status | [ptc-errors](../patches/ptc-errors/README.md) | keep | 已知 ToolMessage/MCP 协议失败在 SDK 输出与 host trace 保持失败；任意业务 status/error 不算协议失败。 |
-| 11. Direct external task callbacks | [task-callbacks](../patches/task-callbacks/README.md) | feature | 注册、owner/tenant/anchor、持久终态接收、幂等、过期、child-context 拒绝、清理及原会话续接。 |
-| 12. PTC callback bridge | [task-callbacks](../patches/task-callbacks/README.md) | feature | 与 direct 共用注册与持久化；保留 opt-in/tool 绑定、inner-call identity、可信 host context 和 trace 脱敏，marker 不授予权限。 |
-| 13. Bounded MCP message reads | [bounded-reads](../patches/bounded-reads/README.md) | feature | DB projection、wire budget、逐页授权、UTF-8 continuation、revision writes 和 DocumentDB 表达式；普通 pagination/preview 不等价。 |
-| 14. Display history, lazy attachments and inactive-cache retention | [history-window](../patches/history-window/README.md) | feature | observer admission、paging/anchor、DB body 排除、鉴权懒读取、缓存所有权及 export/share/edit 完整调用；非硬 DOM/heap 上限。 |
-| 15. Native mobile overlay dismissal | [native-overlays](../patches/native-overlays/README.md) | feature | CloseWatcher/Navigation API、层栈、受控/非受控 dialog、Forward 和匹配 FINAL sync；不恢复 synthetic history，不承诺不支持原生 API 浏览器的通用 Back 拦截。 |
-| 16. Vendor chunk classification | [vendor-chunks](../patches/vendor-chunks/README.md) | upstream | 固定基线已含 #17921，采用上游第一层 node_modules 嵌套归组及 Windows 路径规范化，移除本地末段裁剪载荷；保留真实 config probe 合同。 |
-| 17. MCP server-initiated ping responses | [mcp-ping](../patches/mcp-ping/README.md) | keep | 上游处理合法空 ping 响应。保留同 session 心跳、时钟偏移、重连与非 ping 空结果合同。 |
-| 18. MCP 图片输入、按需读回与展示 | [mcp-images](../patches/mcp-images/README.md) | keep | 沿用 `imageAttachments` 与已解析 provider。保留视觉输入、文本回退和图片校验。普通前台根 Agent 可按同轮短引用读回原图，默认关闭。 |
-| 19. Delayed sidebar focus | [sidebar-focus](../patches/sidebar-focus/README.md) | upstream | 采用固定基线的 opener/body guard 和 mobile drawer commit handoff。继续执行组件与浏览器测试。 |
-| 20. Shared index retry helper | [index-retry](../patches/index-retry/README.md) | upstream | 基线已含 createIndexesWithRetry 与 retry.spec.ts；无载荷，callback 索引初始化调用方仍在 task-callbacks。 |
-| 21. Intent label limits and mobile wrapping | [intent-labels](../patches/intent-labels/README.md) | local | 标签长度和窄屏呈现可单独放弃；保留上游 timing/error UI，与 invocation 正确性分开。 |
-| 22. Subagent initialization diagnostics | [subagent-diagnostics](../patches/subagent-diagnostics/README.md) | local | correlation/stage 细节可简化，授权、模型、配置校验及安全失败分类仍须保留。 |
-| 23. Internal files versus delivered artifacts | [file-guidance](../patches/file-guidance/README.md) | local | workspace/scratch/delivery 模型指引；不构成 collector 或秘密隔离保证，不单独作为保留完整 fork SDK 的理由。 |
-| 24. Visible conversation loading priority | [loading-priority](../patches/loading-priority/README.md) | local | 提前可见会话查询，沿用 enabled 条件、不增加查询；独立于历史窗口，性能需实际 Lighthouse。 |
-| 25. Devcontainer, fork image CI, build/test adaptations | [dev-environment](../patches/dev-environment/README.md)、[fork-image](../patches/fork-image/README.md)、[test-adaptations](../patches/test-adaptations/README.md) | local | 分别维护 Coder/locked setup、旧 rickyhao/dev 镜像入口兼容载荷和当前有效 fixture；活动镜像入口在补丁仓根，从 manifest 生成应用。保留基线 a11y workflow，不重放过期 fixture。 |
-| 26. Vendored SDK, lock/build wiring and prior artifacts | [sdk](../patches/sdk/README.md) | keep | 携带当前消费的 4.2.41-ricky.1 本地候选、源码 patch、元数据、锁文件和构建接线。 |
+| Foreground/online stream recovery | [stream-recovery](../patches/stream-recovery/README.md) | keep | frozen-OPEN、attachment/epoch fence、缺失与读取失败、online rearm；上游局部 reconnect 不等价。 |
+| Terminal recovery budget | [stream-recovery](../patches/stream-recovery/README.md) | keep | 默认、自定义、零预算及已有 stream 的晚到策略；与恢复共用状态机，不退回固定 MAX_RETRIES。 |
+| Edited response prefixes and fold decisions | [retained-prefix](../patches/retained-prefix/README.md) | keep | 服务端 capture/admission、provenance、恰好一次投影、fold 三态、multipart/index/phase 及全部终态调用方。 |
+| Running subagent snapshots | [subagent-snapshots](../patches/subagent-snapshots/README.md) | keep | 稀疏 parent-message 快照、归属、memory/Redis 与客户端重建；不同于上游持久 task journal。 |
+| Auto-scroll on revisit and history replacement | [autoscroll](../patches/autoscroll/README.md) | keep | 显式发送与恢复 identity、导航 readiness、手动 detach 和历史替换后的 bottom-follow。 |
+| Summary/reasoning normalization and usable checkpoints | [summary-checkpoints](../patches/summary-checkpoints/README.md) | keep | 多块/空 reasoning、失败/空白/legacy stub 拒绝和保留不确定性的摘要指引。 |
+| SDK summary coverage consumers | [summary-checkpoints](../patches/summary-checkpoints/README.md) | keep | coverage.retainedFromMessageId 的消息/actor 存储、冷 parent-chain 读取、可信 warm overlay 和旧摘要 fallback；包含 PR #14 后续修正。 |
+| Skill source and assistant phases | [skill-provenance](../patches/skill-provenance/README.md) | keep | source identity/version、历史版本不确定性和 commentary/final 经转换、聚合及 reload 保真。 |
+| Schema-aware PTC intent | [ptc-invocation](../patches/ptc-invocation/README.md) | keep | 按实际 callee schema 去除 UI intent，保留业务 intent、校验与 rich result；基线已有的 helper 不重复携带。 |
+| PTC protocol error status | [ptc-errors](../patches/ptc-errors/README.md) | keep | 已知 ToolMessage/MCP 协议失败在 SDK 输出与 host trace 保持失败；任意业务 status/error 不算协议失败。 |
+| Direct external task callbacks | [task-callbacks](../patches/task-callbacks/README.md) | feature | 注册、owner/tenant/anchor、持久终态接收、幂等、过期、child-context 拒绝、清理及原会话续接。 |
+| PTC callback bridge | [task-callbacks](../patches/task-callbacks/README.md) | feature | 与 direct 共用注册与持久化；保留 opt-in/tool 绑定、inner-call identity、可信 host context 和 trace 脱敏，marker 不授予权限。 |
+| Bounded MCP message reads | [bounded-reads](../patches/bounded-reads/README.md) | feature | DB projection、wire budget、逐页授权、UTF-8 continuation、revision writes 和 DocumentDB 表达式；普通 pagination/preview 不等价。 |
+| Display history, lazy attachments and inactive-cache retention | [history-window](../patches/history-window/README.md) | feature | observer admission、paging/anchor、DB body 排除、鉴权懒读取、缓存所有权及 export/share/edit 完整调用；非硬 DOM/heap 上限。 |
+| Native mobile overlay dismissal | [native-overlays](../patches/native-overlays/README.md) | feature | CloseWatcher/Navigation API、层栈、受控/非受控 dialog、Forward 和匹配 FINAL sync；不恢复 synthetic history，不承诺不支持原生 API 浏览器的通用 Back 拦截。 |
+| MCP server-initiated ping responses | [mcp-ping](../patches/mcp-ping/README.md) | keep | 上游处理合法空 ping 响应。保留同 session 心跳、时钟偏移、重连与非 ping 空结果合同。 |
+| MCP 图片输入、按需读回与展示 | [mcp-images](../patches/mcp-images/README.md) | keep | 沿用 `imageAttachments` 与已解析 provider。保留视觉输入、文本回退和图片校验。普通前台根 Agent 可按同轮短引用读回原图，默认关闭。 |
+| Intent label limits and mobile wrapping | [intent-labels](../patches/intent-labels/README.md) | local | 标签长度和窄屏呈现可单独放弃；保留上游 timing/error UI，与 invocation 正确性分开。 |
+| Subagent initialization diagnostics | [subagent-diagnostics](../patches/subagent-diagnostics/README.md) | local | correlation/stage 细节可简化，授权、模型、配置校验及安全失败分类仍须保留。 |
+| Internal files versus delivered artifacts | [file-guidance](../patches/file-guidance/README.md) | local | workspace/scratch/delivery 模型指引；不构成 collector 或秘密隔离保证，不单独作为保留完整 fork SDK 的理由。 |
+| Visible conversation loading priority | [loading-priority](../patches/loading-priority/README.md) | local | 提前可见会话查询，沿用 enabled 条件、不增加查询；独立于历史窗口，性能需实际 Lighthouse。 |
+| Devcontainer and test adaptations | [dev-environment](../patches/dev-environment/README.md)、[test-adaptations](../patches/test-adaptations/README.md) | local | 分别维护 Coder/locked setup 和当前有效 fixture。活动镜像入口在补丁仓根，从 manifest 生成应用。保留基线 a11y workflow。 |
+| Vendored SDK, lock/build wiring | [sdk](../patches/sdk/README.md) | keep | 携带当前消费的 4.2.41-ricky.2 本地候选、源码 patch、元数据、锁文件和构建接线。 |
 
-另有 [contributor-guidance](../patches/contributor-guidance/README.md) 文档载荷（local），保存应用 AGENTS 和 PR template 的净差异。根 AGENTS 负责补丁仓自身维护。合并三对行为、拆出环境/镜像/测试责任并保留贡献指南后，原清单共 26 条目、24 份载荷。
+另有 [contributor-guidance](../patches/contributor-guidance/README.md) 文档载荷（local），保存应用 AGENTS 和 PR template 的净差异。根 AGENTS 负责补丁仓自身维护。
 
 随后新增 [file-search-provisioning](../patches/file-search-provisioning/README.md)（keep）：纯代码／MCP PTC 不无条件向量化附件；实际内层文件搜索先准备再重载工具，无 RAG 配置时定义、加载、上下文与 callback 一致停用搜索。保留任务 callback、权限、Agent／用户 scope、失败、重试和取消。
 
-后续新增 [pinned-drag](../patches/pinned-drag/README.md)（local），修复固定会话已在拖拽预览中换位、放置时仍保存旧顺序的竞态。当前清单共 28 条目、25 份载荷，包含 `keep` 12、`feature` 4、`local` 9 和 `upstream` 3。
+后续新增 [pinned-drag](../patches/pinned-drag/README.md)（local），修复固定会话已在拖拽预览中换位、放置时仍保存旧顺序的竞态。当前清单共 24 组，包含 `keep` 12、`feature` 4、`local` 8。
 
 ## 替代证据
 
@@ -45,29 +42,28 @@
 
 | 责任组 | 上游提交 | 固定基线中的证据与剩余责任 |
 | --- | --- | --- |
-| vendor-chunks | `fc3b86acbc0a5290154b25f7a0091641667cd14b` [#17921](https://github.com/LibreChat-AI/LibreChat/pull/17921) | Vite 按第一层 `node_modules` 分类并规范化 Windows 分隔符。`vendor-chunk-paths.spec.ts` 执行真实配置探针。 |
 | mcp-ping | `413456941ccc079f5b132b245fbfa7a7bf756a60` [#18020](https://github.com/LibreChat-AI/LibreChat/pull/18020) | `connection.ts` 删除 `lastPingTime` 与空响应拦截。`MCPConnectionPing.test.ts` 用真实 SDK 覆盖 ping 和 client liveness。本组仍携带 Streamable HTTP 会话、时钟偏移、重连与普通空响应测试。 |
 | mcp-images | `9554046d5a2d36f120f87766ffffcf08b0bc7042` [#18000](https://github.com/LibreChat-AI/LibreChat/pull/18000) | Agent 与 Responses 回调经 `getImageAttachmentContent` 接收展示附件。载荷同时处理未知 provider 文本过滤和执行时的端点别名，并以第二次 Responses 请求验证自定义端点的视觉输入。 |
-| sidebar-focus | `fa9031ae74f32e21c42d26c082a6b704b2e9bfd6` [#18001](https://github.com/LibreChat-AI/LibreChat/pull/18001) | `OpenSidebar.tsx` 保留桌面主动焦点及移动 drawer handoff，`OpenSidebar.spec.tsx` 覆盖组件行为，`c380c9e5d53eecf1569da2e151a9188e11a628a6` 补浏览器证据。 |
-| index-retry | `e2b2839375d5e8052dec4785bf3117ce27aa67dc` | 上游有 `createIndexesWithRetry` 与 `retry.spec.ts`。callback 索引调用方继续由 `task-callbacks` 维护。 |
 
 ## v0.9.0-rc1 接口适配
 
-从 `061e22fef89260befa39f0e813f0b7e9f65ee846`（应用基线 `d4e85d2205c78413ee27d631d7e3b7313556f21d`）和 SDK `4.2.11-ricky.4` 迁移。上版 `patches` 的 run `46637913943` attempt 1 于 2026-12-26 09:10 UTC 经负责人复核为 completed/success，镜像为 `ghcr.io/ricky-hao/librechat:sha-061e22fef89260befa39f0e813f0b7e9f65ee846@sha256:f4b13cb86fc72619408cdc1fe0b8f631335f59f087083777307187d7ac4cdc59`。这条记录仅指上版。本轮交付本地候选。
+本轮固定基线不变。历史验收与发布来源可从 `6bf9da3dd1458c8d9ce504cac419976b274cfc47` 追溯。
 
-- SDK 升至 `4.2.41-ricky.1`，两处依赖、根锁和 Docker 使用同一 tarball。保留上游 Node 24.24.0 镜像及字体、静态资源步骤。
+- SDK 升至 `4.2.41-ricky.2`，两处依赖、根锁和 Docker 使用同一 tarball。保留上游 Node 24.24.0 镜像及字体、静态资源步骤。
 - 消息与摘要读取接入新版 history 和 playground 发布一致性检查。保留可见性、ownership、Azure 文件处理、惰性附件与取消信号。Skill 元数据和历史阶段跟随新版载体。
 - 中止保存接入 `agents/stop.ts`，使用保留前缀投影后的路径。子代理聚合复用上游计时、Skill 标识和嵌套处理，继续维护运行时快照、归属及可恢复内容。延迟初始化保留配置变化拒绝。
 - PTC 与 callback 共用新版工具加载与执行上下文，保留内层权限、错误、回调绑定、幂等及脱敏。文件搜索沿用上游文件归属检查，按需准备资源。MCP 图片继续限定前台有效读回，保留上游非视觉文本占位及附件。
-- 聊天路由使用带 readiness 的滚动控制，嵌入列表保留上游逻辑。保留重访、恢复预算、离屏行重用、原生弹层和拖拽合同。上表已替代项继续由上游提供。
+- 聊天路由使用带 readiness 的滚动控制，嵌入列表保留上游逻辑。保留重访、恢复预算、离屏行重用、原生弹层和拖拽合同。
 
-### 本地验收（2026-12-26）
+### 本地验收（2026-12-27）
 
-- [SDK 候选](../patches/sdk/README.md) 已用正式工具从维护提交生成，归档及源码 patch 与 vendor 逐字节一致。上游 SDK 套件通过 2,966 项，`formatAgentMessages.test.ts` 的一项连续 assistant 消息用例在固定上游已标为 `it.skip`，不计通过。另通过离线追踪测试及实际安装后的 25 个导出路径检查。
-- 28 个依赖闭包和完整 `check`、`apply` 通过。独立生成应用的 373 个路径与清单一致，重放 tree 和本地应用提交 `c941b55d88531672e58eb4e7544a486179664dd4` 的 tree 均为 `39e9105203cc4bd531ee133354625f28ddd1c441`。应用提交仅用于本地审阅和确定项目检查范围。
-- 按合同执行，失败项修复后复验，按最终有效结果去重。57 项 focused 含 130 个 Jest 套件、8,038 项测试，以及 SDK、开发环境、旧镜像工作流和文档检查。6 项 types 使用上游脚本的 `tsc --noEmit` 路径。10 项 browser 共 90 个 Playwright 用例（含 3 个生产分块探针），单 worker、零重试。主仓上述业务合同无跳过或待办。
-- 在干净应用提交上，以固定基线为比较起点跑完 2 项 project。静态检查、Lighthouse 历史与性能用例均通过。模拟每次查询 250 ms 延迟时，三次 LCP 中位数 3,773 ms，CLS 中位数 0.000217，参考 CPU 最低 TBT 184 ms。原 pre-push 在本地检查相同提交范围，通过类型、未使用 i18n 键与依赖等慢速检查。原钩子排除的配置迁移测试另用一次性 PostgreSQL 16 和内存 Mongo 跑完 88 项。ESLint 配置本身未受差异影响。
-- 生产构建、独立 `npm ci --omit=dev` 的两端 SDK 加载、5 项客户端构建回归及额外 86 项模型请求、传输和消息预览测试通过。Node 24.22.1、npm 11.13.0，本地 Chromium 与隔离服务。没有构建 Docker 镜像、调用线上模型或验收生产持久化服务。本轮无远端发布或部署记录。
+- [SDK 候选](../patches/sdk/README.md) 从维护提交正式打包，归档及源码 patch 与 vendor 逐字节一致。从固定基线应用源码 patch 得到发版 tree。SDK 66 个 Jest 套件通过 2,985 项，固定上游 `formatAgentMessages.test.ts` 已标记 `it.skip` 的连续 assistant 消息用例未运行。另跑离线 Langfuse、类型、依赖环、lint、构建和打包检查。
+- 主仓与 SDK 维护工具自测分别通过 13 项和 4 项。主仓 24 个依赖闭包和完整 `check`、`apply` 通过。独立重放的 372 个路径与清单一致，重放 tree 和应用验证提交 `638eb03a84c61cb4572a2551ea177b974a75bc3b` 的 tree 均为 `fd928e2cee876c71d24f3b715b2ee84b9a8b227e`。该提交只用于本地审阅和项目检查。
+- 按最终有效结果去重，54 项 focused 涵盖 130 个 Jest 套件、8,035 项测试及 SDK、开发环境与文档检查。保留 148 个 Jest 与 Playwright 测试文件入口。临时数据库超时和空间不足的套件使用容量充足的一次性存储原样复验，开发容器测试在具备所需用户身份的环境复验。
+- 6 项 types 使用项目脚本的 `tsc --noEmit` 路径。生产构建、5 项客户端构建测试、独立 `npm ci --omit=dev` 与本地并发超时和取消诊断通过。开发和生产安装的 2,019 个 SDK 文件均与 tarball 一致，两个消费端分别验证了全部 25 个 CJS/ESM 导出路径。Node 24.22.1、npm 11.13.0，未构建 Docker 镜像、调用线上服务或执行远端发布。
+- 9 项 browser 覆盖 18 个文件、去重后 90 项 Playwright 用例，单 worker、零重试，无跳过。已读时序保护拒绝自定义库名后，改用每次新建的内存 `LibreChat-e2e`。拖拽轨迹显示溢出标题提示框挡住相邻行，调整该用例的两个标题后整组 48 项通过，原排序与跨类型断言保持不变。
+- 应用验证提交对固定基线的静态检查通过。依赖工具的仓外测试改用进程私有 `/tmp` 后，原 pre-push 在本地完整通过，包含类型、未使用 i18n 键和 npm 依赖。钩子排除的配置迁移另用一次性 PostgreSQL 16 与内存 Mongo 跑完 13 个套件、88 项测试。ESLint 配置本身未受影响。
+- **发布阻塞**。项目 Lighthouse 的历史用例通过。每次查询注入 250 ms 延迟时，完整 Chromium 151 的 LCP 中位数首轮 4,875 ms，复用生产构建 4,686 ms，无 GPU 复验 4,546 ms，均超过 4,500 ms 预算。最后一轮 CLS 中位数 0.000217，参考 CPU 最低 TBT 234 ms，均在预算内。同版 Headless Shell 两项通过，LCP 中位数 4,409 ms，需另行确认完整 Chromium 的性能门禁。前端产物 867 个文件与上次验收逐字节一致。没有同条件开关对照证明可见会话提前查询无收益，保留原顺序。
 
 ## v0.8.9 接口适配（历史）
 

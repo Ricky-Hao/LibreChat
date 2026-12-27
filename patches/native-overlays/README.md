@@ -17,7 +17,7 @@
 - [20846f636a126e7e34cd1f074af0b2f818f843a0](https://github.com/Ricky-Hao/LibreChat/commit/20846f636a126e7e34cd1f074af0b2f818f843a0)
 - [306a7c14b7a378ddb53818dfb8cfe13461fb2dbf](https://github.com/Ricky-Hao/LibreChat/commit/306a7c14b7a378ddb53818dfb8cfe13461fb2dbf)
 
-不恢复旧 synthetic-history 实现；不支持原生 API 的浏览器不承诺通用 Back 拦截。sidebar-focus 替代不覆盖本组。
+不恢复旧 synthetic-history 实现；不支持原生 API 的浏览器不承诺通用 Back 拦截。上游侧栏的焦点交还与弹层关闭相邻，组件与浏览器回归在本组执行。
 
 本基线的图片弹层与 subagent 面板已迁至 `packages/chat/src/components/parts/DialogImage.tsx` 和 `packages/chat/src/components/subagents/panel.tsx`；原生关闭增量随实际组件迁移。
 
@@ -28,7 +28,6 @@ v0.9.0-rc1 同步。上游 `bebff498413f73f24e058543044f1eaa3c02cb6d` 已让 `Im
 ## 维护与验证
 
 先读当前调用方和 [行为映射](../../docs/status.md)，再按 [维护步骤](../../docs/maintenance.md) 适配。改动跨组共享文件时，保留其他组的 hunks 和依赖，不用整文件覆盖上游。
-仅在所选基线包含等价替代并补齐证据后改为 `upstream`/`replaced`；部分替代只移除被覆盖的责任。
 
 [tests.json](tests.json) 是非空可执行合同，在生成的应用 checkout 运行。入口预检：
 

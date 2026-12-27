@@ -31,7 +31,7 @@ index a72fd79598cc3b366ec15bfc677b0b2de9282591..1e758846c5face146c66f514ac3f7d35
          request,
          token,
 diff --git a/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts b/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts
-index 27d98e81100dffcaa50c40430099ea79896e372c..9578d3fe2be55ab8ed85ed7b1b52e831541757af 100644
+index 27d98e81100dffcaa50c40430099ea79896e372c..b8b3ca7145eb6a42cee2698f6323486dd49af615 100644
 --- a/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts
 +++ b/e2e/specs/mock/scenarios/pinned-drag-rules.spec.ts
 @@ -106,25 +106,67 @@ test.describe('pinned drag rules', () => {
@@ -105,6 +105,26 @@ index 27d98e81100dffcaa50c40430099ea79896e372c..9578d3fe2be55ab8ed85ed7b1b52e831
    });
  
    test('a chat below the sidebar fold can be dragged onto a pinned row @scenario:a-chat-below-the-fold-can-be-pinned-by-drag', async ({
+@@ -167,7 +209,9 @@ test.describe('pinned drag rules', () => {
+      *  same-kind neighbour for the pointer to swap with on its way up, and the
+      *  order would change for a reason that has nothing to do with the boundary
+      *  being tested. */
+-    const [draggedTitle] = uniqueTitles('kind-boundary', 1);
++    /* An overflowing title opens a tooltip over the adjacent drop target. */
++    const suffix = randomUUID().slice(0, 8);
++    const draggedTitle = `Chat A ${suffix}`;
+     seededPins = await seedPinnedConversations([draggedTitle]);
+ 
+     await openWithPinnedSection(page);
+@@ -192,7 +236,7 @@ test.describe('pinned drag rules', () => {
+ 
+     /** The same gesture must still reorder against the chat's own kind, or this
+      *  test would pass just as well against a drag source that does nothing. */
+-    const [neighbourTitle] = uniqueTitles('kind-boundary-neighbour', 1);
++    const neighbourTitle = `Chat B ${suffix}`;
+     seededPins.push(...(await seedPinnedConversations([neighbourTitle])));
+     await reloadWithPinnedSection(page);
+     await expect(pinnedRows(page)).toHaveCount(4);
 diff --git a/e2e/specs/mock/scenarios/pinned.helpers.ts b/e2e/specs/mock/scenarios/pinned.helpers.ts
 index 2d981d13dd6df35d14fb88c123665ac3bfd72c66..146dc521896a8774caa3128fbf6a44faa17e3b40 100644
 --- a/e2e/specs/mock/scenarios/pinned.helpers.ts

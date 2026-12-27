@@ -29,10 +29,11 @@
 
 v0.9.0-rc1 的 `UnifiedSidebar/ConversationsSection` 使用 `com_ui_chats` 命名滚动区域。拖拽场景与上游 `sidebar-single-scroll` 一样按 `Chats` 精确定位，继续检查未挂载、滚动后仍在视口外、拖放请求及重载持久化。
 
+跨类型拖拽场景使用两个短标题，防止溢出提示框覆盖相邻放置目标。仍检查模型行上下两侧拒绝会话换位、同类会话可以换位，保留快速放置路径。另用上游 `vendor-chunk-paths.spec.ts` 和 tooling 配置检查生产分块路径。
+
 ## 维护与验证
 
 先读当前调用方和 [行为映射](../../docs/status.md)，再按 [维护步骤](../../docs/maintenance.md) 适配。改动跨组共享文件时，保留其他组的 hunks 和依赖，不用整文件覆盖上游。
-仅在所选基线包含等价替代并补齐证据后改为 `upstream`/`replaced`；部分替代只移除被覆盖的责任。
 
 [tests.json](tests.json) 是非空可执行合同，在生成的应用 checkout 运行。入口预检：
 

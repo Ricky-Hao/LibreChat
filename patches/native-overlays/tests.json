@@ -7,12 +7,14 @@
       "requires": [
         "client/package.json",
         "client/src/routes/Overlays.test.tsx",
-        "client/src/store/__tests__/families.spec.tsx"
+        "client/src/store/__tests__/families.spec.tsx",
+        "client/src/components/Chat/Menus/__tests__/OpenSidebar.spec.tsx"
       ],
       "runner": "jest",
       "files": [
         "client/src/routes/Overlays.test.tsx",
-        "client/src/store/__tests__/families.spec.tsx"
+        "client/src/store/__tests__/families.spec.tsx",
+        "client/src/components/Chat/Menus/__tests__/OpenSidebar.spec.tsx"
       ]
     },
     {
@@ -34,12 +36,14 @@
       "cwd": ".",
       "runner": "playwright",
       "files": [
-        "e2e/specs/mock/mobile-overlay-back.spec.ts"
+        "e2e/specs/mock/mobile-overlay-back.spec.ts",
+        "e2e/specs/mock/scenarios/sidebar-focus.spec.ts"
       ],
       "config": "e2e/playwright.config.mock.ts",
       "requires": [
         "e2e/playwright.config.mock.ts",
-        "e2e/specs/mock/mobile-overlay-back.spec.ts"
+        "e2e/specs/mock/mobile-overlay-back.spec.ts",
+        "e2e/specs/mock/scenarios/sidebar-focus.spec.ts"
       ]
     },
     {

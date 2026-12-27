@@ -21,10 +21,11 @@ v0.8.9 按新模型查找接口传入 endpoint，保留选中子 agent 的鉴权
 
 v0.9.0-rc1 同步。鉴权与模型复核随上游迁到 `agents/chat/subagents.ts`。保留初始化阶段分类，和上游 `agents/failures/subagent.ts` 共用安全错误描述，避免重复写入原始关联标识。
 
+通过 `prepareSubagents` 列出子代理并实际调用 `resolve`，验证选中时复查权限、配置和模型，拒绝时不初始化，取消原因保持原对象，诊断不泄露输入。
+
 ## 维护与验证
 
 先读当前调用方和 [行为映射](../../docs/status.md)，再按 [维护步骤](../../docs/maintenance.md) 适配。改动跨组共享文件时，保留其他组的 hunks 和依赖，不用整文件覆盖上游。
-仅在所选基线包含等价替代并补齐证据后改为 `upstream`/`replaced`；部分替代只移除被覆盖的责任。
 
 [tests.json](tests.json) 是非空可执行合同，在生成的应用 checkout 运行。入口预检：
 

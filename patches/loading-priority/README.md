@@ -14,12 +14,11 @@
 
 - [de74401aceb39e7551b72fa3463a86905552ae6a](https://github.com/Ricky-Hao/LibreChat/commit/de74401aceb39e7551b72fa3463a86905552ae6a)
 
-独立于 history-window 协议。适配上游 route prefetch 后再评估保留；ChatRoute 用例覆盖导航行为，性能仍需 Lighthouse，静态顺序不能证明 LCP 改善。
+独立于 history-window 协议。ChatRoute 用例覆盖导航行为，Lighthouse 门禁检查性能预算。尚无同条件开关对照能排除提前查询的收益，保留现有顺序，适配上游 route prefetch 后再评估。
 
 ## 维护与验证
 
 先读当前调用方和 [行为映射](../../docs/status.md)，再按 [维护步骤](../../docs/maintenance.md) 适配。改动跨组共享文件时，保留其他组的 hunks 和依赖，不用整文件覆盖上游。
-仅在所选基线包含等价替代并补齐证据后改为 `upstream`/`replaced`；部分替代只移除被覆盖的责任。
 
 [tests.json](tests.json) 是非空可执行合同，在生成的应用 checkout 运行。入口预检：
 

@@ -25,6 +25,22 @@
       ]
     },
     {
+      "name": "Upstream vendor chunk path config probes",
+      "tier": "browser",
+      "cwd": ".",
+      "runner": "playwright",
+      "files": [
+        "e2e/specs/mock/scenarios/vendor-chunk-paths.spec.ts"
+      ],
+      "config": "e2e/playwright.config.tooling.ts",
+      "requires": [
+        "e2e/playwright.config.tooling.ts",
+        "e2e/setup/tooling.ts",
+        "e2e/specs/mock/scenarios/vendor-chunk-paths.spec.ts",
+        "client/vite.config.ts"
+      ]
+    },
+    {
       "name": "Application static checks against fixed base",
       "tier": "project",
       "cwd": ".",

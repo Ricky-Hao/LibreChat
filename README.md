@@ -5,7 +5,7 @@
 今后同步上游默认按[上游同步默认流程](docs/maintenance.md#上游同步默认流程)执行：固定官方 upstream main 完整 SHA → 有序补丁重放与验证 → 合入 `patches` → CI 镜像 → 按 digest 部署。每轮按用户请求完成相应阶段，发布和部署按当次授权执行。
 
 应用基线固定为官方 upstream main 的 `94707095c46a8b656f3a0e37ea8829fc5dbababe`（v0.9.0-rc1）。原始完整 fork 源为 `38c026db83d0ca12a067083b5c1551c1bca2754b`。
-28 个状态条目包含 25 份标准 Git diff，状态为 `keep` 12、`feature` 4、`local` 9、`upstream` 3。两个应用消费方使用 vendored 本地候选 `4.2.41-ricky.1`。[SDK 组](patches/sdk/README.md)
+24 组各有一份标准 Git diff，状态为 `keep` 12、`feature` 4、`local` 8。两个应用消费方使用 vendored 本地候选 `4.2.41-ricky.2`。[SDK 组](patches/sdk/README.md)
 
 [manifest.json](manifest.json) 是唯一有序清单，负责状态、依赖、载荷路径和测试合同。每个 `patches/<id>/` 包含行为说明、来源、维护步骤及非空 `tests.json`；活动条目另有 `changes.patch`。
 
@@ -31,7 +31,7 @@ python3 tools/patchset.py test --target /path/to/application --tier all --plan
 
 `--only history-window` 会按清单顺序纳入传递依赖；`--status keep feature` 按状态选择并纳入依赖。先用相同参数执行 `list` 查看实际选择。更换选择必须从干净固定基线重新生成，不在已应用的 checkout 追加。
 
-`vendor-chunks`、`sidebar-focus` 和 `index-retry` 采用固定基线中的等价实现。`mcp-ping` 与 `mcp-images` 保留上游尚未覆盖的合同和实现。[替代证据](docs/status.md#替代证据)
+`mcp-ping` 与 `mcp-images` 保留上游尚未覆盖的合同和实现。[替代证据](docs/status.md#替代证据)
 
 ## 验证
 
@@ -46,9 +46,9 @@ python3 tools/patchset.py test --target /path/to/application --tier project
 
 runner 在应用 checkout 执行：Jest 精确 discovery、逐文件结果与非空断言，Playwright 精确文件 discovery、禁用重试与非空结果；跳过或失败均非完整通过。`project` 保留应用静态检查及适用 Lighthouse 门禁。共享命令去重，重型检查串行。
 
-### v0.9.0-rc1 本地候选（2026-12-26）
+### v0.9.0-rc1 本地候选
 
-固定基线重放 tree `39e9105203cc4bd531ee133354625f28ddd1c441`。本地跑完 57 项 focused、6 项 types、10 项 browser、2 项 project 合同。见[本轮验收范围和限制](docs/status.md#v090-rc1-接口适配)与 [SDK 源码及产物摘要](patches/sdk/README.md)。远端合入和镜像发布待验收。
+固定基线重放 tree `fd928e2cee876c71d24f3b715b2ee84b9a8b227e`。54 项 focused、6 项 types、9 项 browser 和项目静态检查通过。完整 Chromium 的 Lighthouse LCP 超预算，发布前需复验。见[本轮验收范围和限制](docs/status.md#v090-rc1-接口适配)与 [SDK 源码及产物摘要](patches/sdk/README.md)。
 
 ### 历史验收（2026-11-11）
 
@@ -84,4 +84,4 @@ python3 -m unittest discover -s tools -p 'test_*.py' -v
 
 镜像继续发布到 `ghcr.io/ricky-hao/librechat:rickyhao-dev`，该标签保留为兼容入口；追溯与部署使用完整补丁 SHA 标签 `sha-<patchset SHA>` 和对应 digest。OCI revision、`io.librechat.patchset.revision` 和运行时 `BUILD_COMMIT` 表示补丁集版本，`BUILD_BRANCH` 为 `patches`；`io.librechat.upstream.base` 与 `io.librechat.generated.tree` 分别记录上游基线和生成源码 tree，不把补丁 SHA 当作应用 checkout 的 HEAD。部署按[默认流程](docs/maintenance.md#上游同步默认流程)在当次授权范围执行。
 
-生成应用中的旧 `rickyhao/dev` workflow 仍由 [fork-image](patches/fork-image/README.md) 载荷保留，其静态合同只检查兼容数据；活动入口以本补丁仓根 workflow 为准。维护、合并和发布采用 `patches` → manifest 重放 → GHCR 流程，不要求将新应用合回旧 fork。
+维护、合并和发布采用 `patches` → manifest 重放 → GHCR 流程，不要求将新应用合回旧 fork。

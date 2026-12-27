@@ -68,11 +68,13 @@
       "cwd": "packages/data-schemas",
       "requires": [
         "packages/data-schemas/package.json",
-        "packages/data-schemas/src/config/parsers.spec.ts"
+        "packages/data-schemas/src/config/parsers.spec.ts",
+        "packages/data-schemas/src/utils/retry.spec.ts"
       ],
       "runner": "jest",
       "files": [
-        "packages/data-schemas/src/config/parsers.spec.ts"
+        "packages/data-schemas/src/config/parsers.spec.ts",
+        "packages/data-schemas/src/utils/retry.spec.ts"
       ]
     },
     {

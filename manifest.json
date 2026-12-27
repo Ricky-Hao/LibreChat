@@ -18,9 +18,9 @@
         "package-lock.json",
         "packages/api/package.json",
         "vendor/README.md",
-        "vendor/agents-4.2.41-ricky.1.patch",
+        "vendor/agents-4.2.41-ricky.2.patch",
         "vendor/agents.json",
-        "vendor/librechat-agents-4.2.41-ricky.1.tgz",
+        "vendor/librechat-agents-4.2.41-ricky.2.tgz",
         "vendor/verify-agents.mjs"
       ],
       "tests": "patches/sdk/tests.json"
@@ -507,18 +507,6 @@
       "tests": "patches/native-overlays/tests.json"
     },
     {
-      "id": "vendor-chunks",
-      "status": "upstream",
-      "depends_on": [],
-      "patch": null,
-      "paths": [],
-      "tests": "patches/vendor-chunks/tests.json",
-      "replacement": {
-        "commit": "fc3b86acbc0a5290154b25f7a0091641667cd14b",
-        "evidence": "patches/vendor-chunks/README.md: fixed base includes first-node_modules package classification, normalized Windows paths, and vendor-chunk-paths.spec.ts config probes"
-      }
-    },
-    {
       "id": "mcp-ping",
       "status": "keep",
       "depends_on": [],
@@ -561,18 +549,6 @@
       "replacement": {
         "commit": "9554046d5a2d36f120f87766ffffcf08b0bc7042",
         "evidence": "The pinned base collects standalone and embedded images into display-only imageAttachments for unknown providers. getImageAttachmentContent feeds the ordinary agent and Responses attachment callbacks. The diff omits inline image bytes from fallback model text and passes the initialized per-agent provider to the MCP tool loader at execution. The direct Agent regression verifies image parts in the second loopback Responses request for a custom endpoint resolved to OpenAI."
-      }
-    },
-    {
-      "id": "sidebar-focus",
-      "status": "upstream",
-      "depends_on": [],
-      "patch": null,
-      "paths": [],
-      "tests": "patches/sidebar-focus/tests.json",
-      "replacement": {
-        "commit": "fa9031ae74f32e21c42d26c082a6b704b2e9bfd6",
-        "evidence": "OpenSidebar.tsx 在桌面 mode=none 时仅当 opener 或 body 仍持有焦点才执行延迟 handoff，移动 drawer 保留其 commit 时的 handoff。OpenSidebar.spec.tsx 覆盖主动焦点、opener/body 及 slide/snap。sidebar-focus.spec.ts 由 c380c9e5d53eecf1569da2e151a9188e11a628a6 稳定浏览器断言。"
       }
     },
     {
@@ -632,16 +608,6 @@
         ".dockerignore"
       ],
       "tests": "patches/dev-environment/tests.json"
-    },
-    {
-      "id": "fork-image",
-      "status": "local",
-      "depends_on": [],
-      "patch": "patches/fork-image/changes.patch",
-      "paths": [
-        ".github/workflows/rickyhao-dev-image.yml"
-      ],
-      "tests": "patches/fork-image/tests.json"
     },
     {
       "id": "pinned-drag",
@@ -708,18 +674,6 @@
         "packages/api/src/tools/definitions.ts"
       ],
       "tests": "patches/file-search-provisioning/tests.json"
-    },
-    {
-      "id": "index-retry",
-      "status": "upstream",
-      "depends_on": [],
-      "patch": null,
-      "paths": [],
-      "tests": "patches/index-retry/tests.json",
-      "replacement": {
-        "commit": "e2b2839375d5e8052dec4785bf3117ce27aa67dc",
-        "evidence": "patches/index-retry/README.md: fixed base already contains the shared helper and retry.spec.ts; callback-specific callers stay in task-callbacks"
-      }
     }
   ]
 }

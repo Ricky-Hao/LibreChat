@@ -153,7 +153,7 @@ index 629dc9780d0eb3a9279aa0975a1749e19de70079..1180562335e45c7c4334d62b563076d2
  });
 diff --git a/docs/mcp-message-reads-patch.md b/docs/mcp-message-reads-patch.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..0b5f657fc7cfb4f05f9019dd55b0aa3bf17833e2
+index 0000000000000000000000000000000000000000..a6a8ffbfdcdbee0ec049f5666066dd4de0e3994c
 --- /dev/null
 +++ b/docs/mcp-message-reads-patch.md
 @@ -0,0 +1,421 @@
@@ -431,7 +431,7 @@ index 0000000000000000000000000000000000000000..0b5f657fc7cfb4f05f9019dd55b0aa3b
 +- `recordCollectedUsage` 返回用于消息 accounting 的首个 primary input 与 primary+summary output，排除 subagent/隐藏 sequential output 的那个返回值；[BaseClient.js](../api/app/clients/BaseClient.js) 的 `tokenCount` / `getTokenCountForResponse` 历史路径还可能是文本计数。故 tokenCount 不是可靠 LLM 请求账本。
 +- `summaryTokenCount` / `metadata.summaryUsedTokens` 是 summary/context accounting，不应再当额外独立账单相加。`metadata.contextUsage` 是上下文窗口快照；budget、instruction、pruning、remaining、tool breakdown 等存在子集关系，不能重复求和。
 +- [subagentThreads.ts](../packages/api/src/agents/subagentThreads.ts) 使用 `aggregateEmittedUsage` 保存 child usage；detached child 可单独持久化，父子都相加可能重复计入已转发事件。**外部 OpenCode usage 不意味着已经包含**，没有证据就标未知。
-+- PTC 的 `run_tools_with_bash` 是一个存储的顶层工具调用。[callbacks.js](../api/server/controllers/agents/callbacks.js) 和 [client/store/ptc.ts](../client/src/store/ptc.ts) 的 `ptcTraceByToolCallId` / `PTC_TRACE_MAX_ENTRIES` 提供 best-effort live telemetry，不是 durable inner-call ledger。脚本/manifest 不能证明每个内调用执行过。message/step/tool/run ID 也不能代替 LLM 或 PTC 次数；不声称 `N−1` 模型节省，直接工具调用也可并行。
++- PTC 的 `run_tools_with_bash` 是一个存储的顶层工具调用。[callbacks.js](../api/server/controllers/agents/callbacks.js) 和 [chat 的 PTC 状态](../packages/chat/src/react/stream/ptc.ts) 的 `ptcTraceByToolCallId` / `PTC_TRACE_MAX_ENTRIES` 提供 best-effort live telemetry，不是 durable inner-call ledger。脚本/manifest 不能证明每个内调用执行过。message/step/tool/run ID 也不能代替 LLM 或 PTC 次数；不声称 `N−1` 模型节省，直接工具调用也可并行。
 +- `measurements` 保留安全 null、bool、有限 number、受限 numeric string/状态串、历史对象/数组；限制深度 8、节点预算 128、数值字符串 64 字符，并移除 credential/config-like key、任意 prose/不支持值，使用 `omittedFields` 标识。缺失不补 0，也不强制把旧类型转成统一账本。
 +
 +未来要回答精确次数，需要独立持久事件模型、幂等 call ID、coverage marker 与计数语义；不是给这个 reader 增加推测数字。
