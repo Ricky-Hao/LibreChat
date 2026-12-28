@@ -21,7 +21,7 @@
 
 **设计阶段离线探针。** 解出生产归档，由进程内 `fetch` 接管合成的 Responses 地址。脚本驱动 `Run.processStream`、事件工具和直接图工具。宿主替身返回一张 9 × 4 PNG（95 字节）及纯文本。直接图工具从 `runtime.state.messages` 取得原块并作为测试 artifact 返回。十组历史输入触发了 provider 视图裁剪，四次请求依次携带 `0 → 1 → 0 → 1` 张图。规范状态仍含原图。两次出站图与输入逐字节相等，调用和结果全程配对，均无 `previous_response_id`。该探针验证了裁剪后的取图路径。
 
-**本地候选。** LibreChat 在 `mcp-images` 组实现宿主准入及 MCP 来源检查。Agents `4.2.41-ricky.2` 保留 `4.2.11-ricky.4` 的读回回执修正，完成事件记录 `image_selected`，出站请求按实际投影记录 `image_included` 或 `image_omitted`。`4.2.11-ricky.3` 引入的提问共存由同一宿主合同覆盖。作用域从新鲜 `processStream` 起算，在本次执行结束、实际暂停或规范消息出现后续用户消息时关闭旧引用。 [宿主合同][mcp-current] · [SDK 本地候选来源][sdk-current]
+**当前接线。** LibreChat 在 `mcp-images` 组实现宿主准入及 MCP 来源检查。Agents `4.2.41-ricky.4` 保留 `4.2.11-ricky.4` 的读回回执修正，完成事件记录 `image_selected`，出站请求按实际投影记录 `image_included` 或 `image_omitted`。`4.2.11-ricky.3` 引入的提问共存由同一宿主合同覆盖。作用域从新鲜 `processStream` 起算，在本次执行结束、实际暂停或规范消息出现后续用户消息时关闭旧引用。 [宿主合同][mcp-current] · [SDK 发布来源][sdk-current]
 
 ## 基线怎样传图
 
