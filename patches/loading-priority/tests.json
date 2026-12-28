@@ -6,11 +6,15 @@
       "cwd": "client",
       "requires": [
         "client/package.json",
-        "client/src/routes/__tests__/ChatRoute.spec.tsx"
+        "client/src/components/SidePanel/__tests__/Nav.spec.tsx",
+        "client/src/routes/__tests__/ChatRoute.spec.tsx",
+        "client/src/routes/__tests__/RootShell.spec.tsx"
       ],
       "runner": "jest",
       "files": [
-        "client/src/routes/__tests__/ChatRoute.spec.tsx"
+        "client/src/components/SidePanel/__tests__/Nav.spec.tsx",
+        "client/src/routes/__tests__/ChatRoute.spec.tsx",
+        "client/src/routes/__tests__/RootShell.spec.tsx"
       ]
     },
     {

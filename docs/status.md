@@ -26,9 +26,9 @@
 | Intent label limits and mobile wrapping | [intent-labels](../patches/intent-labels/README.md) | local | 标签长度和窄屏呈现可单独放弃；保留上游 timing/error UI，与 invocation 正确性分开。 |
 | Subagent initialization diagnostics | [subagent-diagnostics](../patches/subagent-diagnostics/README.md) | local | correlation/stage 细节可简化，授权、模型、配置校验及安全失败分类仍须保留。 |
 | Internal files versus delivered artifacts | [file-guidance](../patches/file-guidance/README.md) | local | workspace/scratch/delivery 模型指引；不构成 collector 或秘密隔离保证，不单独作为保留完整 fork SDK 的理由。 |
-| Visible conversation loading priority | [loading-priority](../patches/loading-priority/README.md) | local | 提前可见会话查询，沿用 enabled 条件、不增加查询；独立于历史窗口，性能需实际 Lighthouse。 |
+| Visible conversation loading priority | [loading-priority](../patches/loading-priority/README.md) | local | 依赖 `history-window`。冷开已有会话等待窗口策略时保留导航和聊天区，让正文预取先于侧栏列表和搜索探测。 |
 | Devcontainer and test adaptations | [dev-environment](../patches/dev-environment/README.md)、[test-adaptations](../patches/test-adaptations/README.md) | local | 分别维护 Coder/locked setup 和当前有效 fixture。活动镜像入口在补丁仓根，从 manifest 生成应用。保留基线 a11y workflow。 |
-| Vendored SDK, lock/build wiring | [sdk](../patches/sdk/README.md) | keep | 携带当前消费的 4.2.41-ricky.2 本地候选、源码 patch、元数据、锁文件和构建接线。 |
+| Vendored SDK, lock/build wiring | [sdk](../patches/sdk/README.md) | keep | 携带当前消费的 4.2.41-ricky.2 归档、源码 patch、元数据、锁文件和构建接线。 |
 
 另有 [contributor-guidance](../patches/contributor-guidance/README.md) 文档载荷（local），保存应用 AGENTS 和 PR template 的净差异。根 AGENTS 负责补丁仓自身维护。
 
@@ -55,15 +55,29 @@
 - PTC 与 callback 共用新版工具加载与执行上下文，保留内层权限、错误、回调绑定、幂等及脱敏。文件搜索沿用上游文件归属检查，按需准备资源。MCP 图片继续限定前台有效读回，保留上游非视觉文本占位及附件。
 - 聊天路由使用带 readiness 的滚动控制，嵌入列表保留上游逻辑。保留重访、恢复预算、离屏行重用、原生弹层和拖拽合同。
 
-### 本地验收（2026-12-27）
+### 本地验收（2026-12-27 至 28 日）
 
-- [SDK 候选](../patches/sdk/README.md) 从维护提交正式打包，归档及源码 patch 与 vendor 逐字节一致。从固定基线应用源码 patch 得到发版 tree。SDK 66 个 Jest 套件通过 2,985 项，固定上游 `formatAgentMessages.test.ts` 已标记 `it.skip` 的连续 assistant 消息用例未运行。另跑离线 Langfuse、类型、依赖环、lint、构建和打包检查。
-- 主仓与 SDK 维护工具自测分别通过 13 项和 4 项。主仓 24 个依赖闭包和完整 `check`、`apply` 通过。独立重放的 372 个路径与清单一致，重放 tree 和应用验证提交 `638eb03a84c61cb4572a2551ea177b974a75bc3b` 的 tree 均为 `fd928e2cee876c71d24f3b715b2ee84b9a8b227e`。该提交只用于本地审阅和项目检查。
-- 按最终有效结果去重，54 项 focused 涵盖 130 个 Jest 套件、8,035 项测试及 SDK、开发环境与文档检查。保留 148 个 Jest 与 Playwright 测试文件入口。临时数据库超时和空间不足的套件使用容量充足的一次性存储原样复验，开发容器测试在具备所需用户身份的环境复验。
+- [SDK](../patches/sdk/README.md) 从维护提交正式打包，归档及源码 patch 与 vendor 逐字节一致。从固定基线应用源码 patch 得到发版 tree。SDK 66 个 Jest 套件通过 2,985 项，固定上游 `formatAgentMessages.test.ts` 已标记 `it.skip` 的连续 assistant 消息用例未运行。另跑离线 Langfuse、类型、依赖环、lint、构建和打包检查。
+- 主仓与 SDK 维护工具自测分别通过 13 项和 4 项。主仓 24 个依赖闭包和完整 `check`、`apply` 通过。独立重放的 373 个路径与清单一致，重放 tree 和应用验证提交 `93a25710c9ef4e77e0ffc4161ee000d9f9693b5c` 的 tree 均为 `df3fc21493df8ed06cb9d2b619d9c4549d8b5e86`。该提交只用于本地审阅和项目检查。
+- 按最终有效结果去重，54 项 focused 涵盖 132 个 Jest 套件、8,049 项测试及 SDK、开发环境与文档检查。保留 150 个 Jest 与 Playwright 测试文件入口。临时数据库超时和空间不足的套件使用容量充足的一次性存储原样复验，开发容器测试在具备所需用户身份的环境复验。
 - 6 项 types 使用项目脚本的 `tsc --noEmit` 路径。生产构建、5 项客户端构建测试、独立 `npm ci --omit=dev` 与本地并发超时和取消诊断通过。开发和生产安装的 2,019 个 SDK 文件均与 tarball 一致，两个消费端分别验证了全部 25 个 CJS/ESM 导出路径。Node 24.22.1、npm 11.13.0，未构建 Docker 镜像、调用线上服务或执行远端发布。
 - 9 项 browser 覆盖 18 个文件、去重后 90 项 Playwright 用例，单 worker、零重试，无跳过。已读时序保护拒绝自定义库名后，改用每次新建的内存 `LibreChat-e2e`。拖拽轨迹显示溢出标题提示框挡住相邻行，调整该用例的两个标题后整组 48 项通过，原排序与跨类型断言保持不变。
 - 应用验证提交对固定基线的静态检查通过。依赖工具的仓外测试改用进程私有 `/tmp` 后，原 pre-push 在本地完整通过，包含类型、未使用 i18n 键和 npm 依赖。钩子排除的配置迁移另用一次性 PostgreSQL 16 与内存 Mongo 跑完 13 个套件、88 项测试。ESLint 配置本身未受影响。
-- **发布阻塞**。项目 Lighthouse 的历史用例通过。每次查询注入 250 ms 延迟时，完整 Chromium 151 的 LCP 中位数首轮 4,875 ms，复用生产构建 4,686 ms，无 GPU 复验 4,546 ms，均超过 4,500 ms 预算。最后一轮 CLS 中位数 0.000217，参考 CPU 最低 TBT 234 ms，均在预算内。同版 Headless Shell 两项通过，LCP 中位数 4,409 ms，需另行确认完整 Chromium 的性能门禁。前端产物 867 个文件与上次验收逐字节一致。没有同条件开关对照证明可见会话提前查询无收益，保留原顺序。
+- 28 日只复验受影响部分，运行 15 个 Jest 套件共 340 项、历史窗口及侧栏相关 Playwright 10 个文件共 69 项、客户端类型检查、生产客户端构建、项目静态检查及本地 pre-push。上述总数沿用其余有效结果。新增 `RootShell` 断言在原候选的窗口 12 和 0 下均检出列表抢先发起。
+
+### 完整 Chromium 首屏验收（2026-12-28）
+
+使用 `npm run build:client` 和 `.devcontainer/lighthouse.sh` 的 `npm run lighthouse:run` 路径。Playwright 1.62.1 的完整 Chrome for Testing 151.0.7922.34、Lighthouse 13.4.1、一次性 Mongo、真实认证和种子正文，每次数据库查询延迟 250 ms。大历史分页、锚点与按需正文用例和首屏性能用例均通过。三次冷导航的 LCP 分别为 4,070.171、4,106.419、3,987.949 ms，无需追加三次。LCP 中位数 4,070.171 ms、CLS 中位数 0.000217、参考 CPU 最低 TBT 217.71 ms，预算依次为 4,500 ms、0.1、500 ms。
+
+| 同环境对照 | 冷导航次数 | 正文 API 排位中位数 | 发送前排队中位数 | LCP 中位数 |
+| --- | ---: | ---: | ---: | ---: |
+| 上版应用 | 6 | 26 | 1,047.61 ms | 4,701.13 ms |
+| 清理后、调整前 | 6 | 26 | 1,065.92 ms | 4,648.56 ms |
+| 列表与正文在同一轮放行 | 6 | 25 | 1,046.51 ms | 4,635.36 ms |
+| 最终候选 | 3 | 20 | 449.73 ms | 4,070.17 ms |
+| 最终候选单独恢复旧 `ChatRoute` 顺序 | 3 | 20 | 465.51 ms | 4,210.70 ms |
+
+此前完整浏览器首轮 4,875 ms、复用构建 4,686 ms、禁用 GPU 4,546 ms 均超预算。调整前两版在同环境都超标，未见清理引入恶化。最终候选在窗口就绪后让预取先提交，避免列表创建时触发的未读发现抢先占用连接。每次仍只有一个正文请求，发送后首字节中位数约 766 ms，六个同源 HTTP/1.1 连接仍有竞争。恢复旧顺序的三次对照和最终三次的会话信息均排第 7，正文均排第 20，未见旧顺序额外收益。不同批次 CPU 评分有波动，不能把 LCP 差值全部归于单行改动或据此推断线上收益。
 
 ## v0.8.9 接口适配（历史）
 

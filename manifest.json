@@ -586,10 +586,15 @@
     {
       "id": "loading-priority",
       "status": "local",
-      "depends_on": [],
+      "depends_on": [
+        "history-window"
+      ],
       "patch": "patches/loading-priority/changes.patch",
       "paths": [
-        "client/src/routes/ChatRoute.tsx"
+        "client/src/Providers/HistoryWindowContext.ts",
+        "client/src/components/SidePanel/Nav.tsx",
+        "client/src/routes/Root.tsx",
+        "client/src/routes/__tests__/RootShell.spec.tsx"
       ],
       "tests": "patches/loading-priority/tests.json"
     },

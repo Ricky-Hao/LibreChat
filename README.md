@@ -5,7 +5,7 @@
 今后同步上游默认按[上游同步默认流程](docs/maintenance.md#上游同步默认流程)执行：固定官方 upstream main 完整 SHA → 有序补丁重放与验证 → 合入 `patches` → CI 镜像 → 按 digest 部署。每轮按用户请求完成相应阶段，发布和部署按当次授权执行。
 
 应用基线固定为官方 upstream main 的 `94707095c46a8b656f3a0e37ea8829fc5dbababe`（v0.9.0-rc1）。原始完整 fork 源为 `38c026db83d0ca12a067083b5c1551c1bca2754b`。
-24 组各有一份标准 Git diff，状态为 `keep` 12、`feature` 4、`local` 8。两个应用消费方使用 vendored 本地候选 `4.2.41-ricky.2`。[SDK 组](patches/sdk/README.md)
+24 组各有一份标准 Git diff，状态为 `keep` 12、`feature` 4、`local` 8。两个应用消费方使用仓内固定的 `4.2.41-ricky.2` 归档。[SDK 组](patches/sdk/README.md)
 
 [manifest.json](manifest.json) 是唯一有序清单，负责状态、依赖、载荷路径和测试合同。每个 `patches/<id>/` 包含行为说明、来源、维护步骤及非空 `tests.json`；活动条目另有 `changes.patch`。
 
@@ -48,7 +48,7 @@ runner 在应用 checkout 执行：Jest 精确 discovery、逐文件结果与非
 
 ### v0.9.0-rc1 本地候选
 
-固定基线重放 tree `fd928e2cee876c71d24f3b715b2ee84b9a8b227e`。54 项 focused、6 项 types、9 项 browser 和项目静态检查通过。完整 Chromium 的 Lighthouse LCP 超预算，发布前需复验。见[本轮验收范围和限制](docs/status.md#v090-rc1-接口适配)与 [SDK 源码及产物摘要](patches/sdk/README.md)。
+固定基线重放 tree `df3fc21493df8ed06cb9d2b619d9c4549d8b5e86`。54 项 focused、6 项 types、9 项 browser 和 2 项 project 通过，未受影响项沿用本轮已有结果。已有会话按登录后配置启动正文预取，再挂载侧栏会话列表。完整 Chrome for Testing 151 的 Lighthouse 两用例通过，三次冷导航 LCP 中位数 4,070 ms，正文发送前排队中位数由 1,066 ms 降至 450 ms。见[本轮验收范围和限制](docs/status.md#v090-rc1-接口适配)与 [SDK 源码及产物摘要](patches/sdk/README.md)。
 
 ### 历史验收（2026-11-11）
 

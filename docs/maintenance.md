@@ -22,7 +22,7 @@
 4. 在唯一的 [manifest.json](../manifest.json) 中把新条目放到其依赖之后，填写唯一 `id`、实际活动 `status`、`depends_on`、`patch`、完整 `paths` 和 `tests`。组 README 写明行为预期、理由、状态、基线、依赖、来源与后续修正、替代边界；非空 `tests.json` 按[测试合同](#测试合同)指向实际检查入口。
 5. 按应用流程检查完整选择及各组依赖闭包，从干净固定基线生成应用并审查全清单测试入口，再执行相应业务检查及项目适用检查。核对差异、文档链接和 `git diff --check` 后，在补丁仓正常 commit、push；入口计划或树比较不代替业务检查。
 
-最小 metadata 可参照 manifest 中 `loading-priority` 条目（无依赖、一个路径）及其 [README](../patches/loading-priority/README.md)、[tests.json](../patches/loading-priority/tests.json)。沿用字段结构，状态、依赖和检查按新组实际责任填写。
+共享文件的分组可参照 manifest 中依赖 `history-window` 的 `loading-priority` 条目及其 [README](../patches/loading-priority/README.md)、[tests.json](../patches/loading-priority/tests.json)。沿用字段结构，状态、依赖和检查按新组实际责任填写。
 
 ## 选择与失败处理
 

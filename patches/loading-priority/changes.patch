@@ -1,32 +1,237 @@
-diff --git a/client/src/routes/ChatRoute.tsx b/client/src/routes/ChatRoute.tsx
-index 19d0db5e1af532ac2782d6b917b2c862a77cdba6..ef8226bbc88305eff0dfc1c4e18c4b3883fce6fe 100644
---- a/client/src/routes/ChatRoute.tsx
-+++ b/client/src/routes/ChatRoute.tsx
-@@ -134,6 +134,14 @@ export default function ChatRoute() {
-       setSubmission({} as TSubmission);
-     }
-   }, [routeState.pending, started, conversationId, setSubmission]);
-+  /** Start the visible conversation before startup's speech and model catalogs compete
-+   *  for the browser's per-origin connections. Its messages cannot mount until it answers. */
-+  const initialConvoQuery = useGetConvoIdQuery(conversationId, {
-+    enabled:
-+      isAuthenticated &&
-+      conversationId !== Constants.NEW_CONVO &&
-+      (!hasSetConversation.current || routeState.pending),
-+  });
-   useAppStartup({ startupConfig, user });
-   useChatTitle({ conversationId, conversation, appTitle: startupConfig?.appTitle });
-   const { newConversation } = useNewConvo();
-@@ -198,12 +206,6 @@ export default function ChatRoute() {
-     );
-   }, [projectScopeMissing, setSearchParams]);
+diff --git a/client/src/Providers/HistoryWindowContext.ts b/client/src/Providers/HistoryWindowContext.ts
+index ee515297e18c2293ac882db8adccdd731eee35fb..58fd66b2f465fd60d9e657e1ab1cdcaac0b325aa 100644
+--- a/client/src/Providers/HistoryWindowContext.ts
++++ b/client/src/Providers/HistoryWindowContext.ts
+@@ -2,3 +2,5 @@ import { createContext } from 'react';
  
--  const initialConvoQuery = useGetConvoIdQuery(conversationId, {
--    enabled:
--      isAuthenticated &&
--      conversationId !== Constants.NEW_CONVO &&
--      (!hasSetConversation.current || routeState.pending),
--  });
-   const endpointsQuery = useGetEndpointsQuery({ enabled: isAuthenticated });
-   // Capture stored intent once per route/account, before startup writes defaults.
-   const storedSelection = useMemo(
+ /** `null` means the shell is still loading the configured window size. */
+ export const HistoryWindowContext = createContext<number | null | undefined>(undefined);
++
++export const HistoryWindowPendingContext = createContext(false);
+diff --git a/client/src/components/SidePanel/Nav.tsx b/client/src/components/SidePanel/Nav.tsx
+index 8cd91323bae0241316334fa452745f94d3656510..fc9afde31b9375936e802b22f8c2d627d512c50e 100644
+--- a/client/src/components/SidePanel/Nav.tsx
++++ b/client/src/components/SidePanel/Nav.tsx
+@@ -1,8 +1,9 @@
+-import { Suspense } from 'react';
++import { Suspense, useContext, useDeferredValue } from 'react';
+ import { useAtomValue } from 'jotai';
+ import { Spinner } from '@librechat/client';
+ import { EModelEndpoint } from 'librechat-data-provider';
+ import type { NavLink } from '~/common';
++import { HistoryWindowPendingContext } from '~/Providers/HistoryWindowContext';
+ import { retainedPanelAtom } from '~/Providers/ActivePanelContext';
+ import { useActivePanel, resolveActivePanel } from '~/Providers';
+ import { PanelTransition } from '~/components/ui';
+@@ -24,6 +25,9 @@ export default function Nav({ links }: { links: NavLink[] }) {
+   const { active } = useActivePanel();
+   const effectiveActive = resolveActivePanel(active, links);
+   const retained = useAtomValue(retainedPanelAtom);
++  // Creating the list query during render also starts reply discovery. Let the
++  // route commit its history prefetch before mounting the list.
++  const waitingForWindow = useDeferredValue(useContext(HistoryWindowPendingContext));
+   return (
+     <div
+       className={cn(
+@@ -49,7 +53,11 @@ export default function Nav({ links }: { links: NavLink[] }) {
+               hidden={!shown}
+               className="flex min-h-0 flex-1 flex-col"
+             >
+-              <link.Component />
++              {waitingForWindow && link.id === 'conversations' ? (
++                <PanelLoading />
++              ) : (
++                <link.Component />
++              )}
+             </PanelTransition>
+           );
+         })}
+diff --git a/client/src/routes/Root.tsx b/client/src/routes/Root.tsx
+index 6ffa6f118561da5e8e5f4a26f367945781714b8f..a166089380ea3a4d2fb3df23ccabe01576ec188f 100644
+--- a/client/src/routes/Root.tsx
++++ b/client/src/routes/Root.tsx
+@@ -1,8 +1,9 @@
+-import { useState, useEffect, useRef, useCallback, startTransition } from 'react';
++import { useState, useEffect, useRef, useCallback, useContext, startTransition } from 'react';
+ import { useAtomValue } from 'jotai';
+ import { useRecoilValue } from 'recoil';
+ import { useMediaQuery } from '@librechat/client';
+-import { Navigate, Outlet, useLocation } from 'react-router-dom';
++import { Constants } from 'librechat-data-provider';
++import { Navigate, Outlet, useLocation, useMatch } from 'react-router-dom';
+ import {
+   useFileMap,
+   useAgentsMap,
+@@ -42,6 +43,10 @@ import {
+   resolveSidebarLabels,
+   resolveConfiguredSidebarLabels,
+ } from '~/store/sidebarLabels';
++import {
++  HistoryWindowContext,
++  HistoryWindowPendingContext,
++} from '~/Providers/HistoryWindowContext';
+ import { ComposerHostProvider, appComposerHost } from '~/Providers/ComposerHostContext';
+ import { StreamHostProvider, appStreamHost } from '~/Providers/StreamHostContext';
+ import KeyboardShortcutsDialog from '~/components/Nav/KeyboardShortcutsDialog';
+@@ -141,6 +146,17 @@ function RootLayout({ startupQuery }: { startupQuery: ReturnType<typeof useGetSt
+     [setSidebarExpanded],
+   );
+   const { isAuthenticated, logout, user } = useAuthContext();
++  const id = useMatch('/c/:conversationId')?.params.conversationId;
++  const windowSize = useContext(HistoryWindowContext);
++  /** Leave room for ChatRecord on cold opens. Release sidebar queries with the window policy,
++   *  without waiting for messages or holding navigation through config retries. */
++  const waitingForWindow =
++    !!id &&
++    id !== Constants.NEW_CONVO &&
++    id !== Constants.SEARCH &&
++    windowSize === null &&
++    startupQuery.isInitialLoading &&
++    startupQuery.failureCount === 0;
+   /** Releases feature-catalog queries after first paint on browser idle. */
+   useCatalogWarmup(isAuthenticated);
+ 
+@@ -190,7 +206,7 @@ function RootLayout({ startupQuery }: { startupQuery: ReturnType<typeof useGetSt
+     config?.interface?.codeHighlightThrottleMs,
+   );
+ 
+-  useSearchEnabled(isAuthenticated);
++  useSearchEnabled(isAuthenticated && !waitingForWindow);
+ 
+   useEffect(() => {
+     if (termsData) {
+@@ -245,13 +261,15 @@ function RootLayout({ startupQuery }: { startupQuery: ReturnType<typeof useGetSt
+                   {/* The drawer stops being painted once it is closed and
+                       settled, so it needs the same travel window the scrim and
+                       the pane's `inert` read. */}
+-                  <UnifiedSidebar
+-                    isSliding={isSliding}
+-                    switchToHistory={newChatSwitchToHistory}
+-                    showLabels={effectiveShowLabels}
+-                    presentation={effectivePresentation}
+-                    configSettled={sidebarConfigSettled}
+-                  />
++                  <HistoryWindowPendingContext.Provider value={waitingForWindow}>
++                    <UnifiedSidebar
++                      isSliding={isSliding}
++                      switchToHistory={newChatSwitchToHistory}
++                      showLabels={effectiveShowLabels}
++                      presentation={effectivePresentation}
++                      configSettled={sidebarConfigSettled}
++                    />
++                  </HistoryWindowPendingContext.Provider>
+                   <div
+                     ref={paneRef}
+                     id="main-content"
+diff --git a/client/src/routes/__tests__/RootShell.spec.tsx b/client/src/routes/__tests__/RootShell.spec.tsx
+index cb148f48a81363fb840034b1ff9ec6d6a15a745b..2dc95fe91a10cb9bb462032757309e877e5991bc 100644
+--- a/client/src/routes/__tests__/RootShell.spec.tsx
++++ b/client/src/routes/__tests__/RootShell.spec.tsx
+@@ -14,8 +14,10 @@ import type { TBannerResponse, TStartupConfig, TUser } from 'librechat-data-prov
+ import type { TAuthContext } from '~/common';
+ import { COLLAPSED_WIDTH, EXPANDED_MIN, LABELED_WIDTH } from '~/components/UnifiedSidebar';
+ import { sidebarPresentationAtom } from '~/store/sidebarPresentation';
++import { startupConfigKey } from '~/data-provider/Endpoints/queries';
+ import { sidebarLabelsAtom } from '~/store/sidebarLabels';
+ import { AuthContext } from '~/hooks/AuthContext';
++import store from '~/store';
+ import Root from '../Root';
+ 
+ /** `react-vtree` only ships ESM exports that Jest's CJS resolver cannot load directly. */
+@@ -118,6 +120,12 @@ function setupHttpMocks({
+     if (pathname === '/api/convos') {
+       return { data: { conversations: [], nextCursor: null } };
+     }
++    if (pathname === '/api/convos/saved') {
++      return { data: { conversationId: 'saved' } };
++    }
++    if (pathname === '/api/messages/saved') {
++      return { data: [] };
++    }
+     if (pathname === '/api/convos/unseen') {
+       return { data: { unseen: [] } };
+     }
+@@ -188,14 +196,14 @@ function renderRealRoot({
+ 
+   const utils = render(
+     <QueryClientProvider client={queryClient}>
+-      <RecoilRoot>
++      <RecoilRoot initializeState={({ set }) => set(store.user, TEST_USER)}>
+         <DndProvider backend={HTML5Backend}>
+           <Provider store={jotaiStore}>
+             <MemoryRouter initialEntries={[initialPath]}>
+               <AuthContext.Provider value={TEST_AUTH}>
+                 <Routes>
+                   <Route path="/" element={<Root />}>
+-                    <Route path="c/new" element={<div data-testid="chat-outlet" />} />
++                    <Route path="c/:conversationId" element={<div data-testid="chat-outlet" />} />
+                     <Route
+                       path="workspace/:section"
+                       element={<div data-testid="workspace-outlet" />}
+@@ -252,6 +260,66 @@ describe('Root shell integration (real UnifiedSidebar and Banner)', () => {
+     delete window.__LIBRECHAT_CONFIG__;
+   });
+ 
++  it.each([12, 0])(
++    'starts saved history with the signed-in window (%i) before the sidebar list',
++    async (historyWindowSize) => {
++      const config = createDeferred<TStartupConfig>();
++      const get = setupHttpMocks({ configResponse: config.promise });
++      const paths = () => get.mock.calls.map(([url]) => url.split('?')[0]);
++      const { container, queryClient } = renderRealRoot({ initialPath: '/c/saved' });
++      await waitFor(() => expect(paths()).toContain('/api/convos/saved'));
++      expect(container.querySelector('aside[data-sidebar-shell]')).toBeInTheDocument();
++      expect(screen.getByTestId('chat-outlet')).toBeInTheDocument();
++      expect(paths()).not.toContain('/api/messages/saved');
++      expect(paths()).not.toContain('/api/convos');
++      expect(paths()).not.toContain('/api/search/enable');
++      act(() => config.resolve(makeStartupConfig({ historyWindowSize })));
++      await waitFor(() => expect(paths()).toContain('/api/convos'));
++      const urls = get.mock.calls.map(([url]) => url);
++      expect(queryClient.getQueryData(startupConfigKey(true))).toMatchObject({
++        interface: { historyWindowSize },
++      });
++      expect(urls.filter((url) => url === '/api/config')).toHaveLength(1);
++      const reads = urls.filter((url) => url.startsWith('/api/messages/saved?'));
++      expect(reads).toHaveLength(1);
++      expect(urls.indexOf(reads[0])).toBeLessThan(paths().indexOf('/api/convos'));
++      expect(urls.indexOf(reads[0])).toBeLessThan(paths().indexOf('/api/search/enable'));
++      const params = new URLSearchParams(reads[0].split('?')[1]);
++      expect(params.get('history')).toBe(historyWindowSize ? 'recent' : null);
++      expect(params.get('limit')).toBe(historyWindowSize ? String(historyWindowSize) : null);
++    },
++  );
++
++  it.each(['/c/new', '/c/saved?messageId=target', '/c/saved#target', '/c/saved'])(
++    'keeps the sidebar live before config on %s',
++    async (initialPath) => {
++      if (initialPath === '/c/saved') localStorage.setItem('autoScroll', 'false');
++      const get = setupHttpMocks({ configResponse: createDeferred<TStartupConfig>().promise });
++      renderRealRoot({ initialPath });
++      await waitFor(() =>
++        expect(get.mock.calls.some(([url]) => url.startsWith('/api/convos?'))).toBe(true),
++      );
++      const reads = get.mock.calls.filter(([url]) => url.startsWith('/api/messages/'));
++      expect(reads).toHaveLength(initialPath === '/c/new' ? 0 : 1);
++      if (reads.length) expect(reads[0][0]).not.toContain('history=recent');
++    },
++  );
++
++  it('releases the list on config failure without guessing a history window', async () => {
++    const config = createDeferred<TStartupConfig>();
++    const get = setupHttpMocks({
++      configResponse: config.promise.then(() => {
++        throw new Error('config unavailable');
++      }),
++    });
++    renderRealRoot({ initialPath: '/c/saved' });
++    act(() => config.resolve(BASE_STARTUP_CONFIG));
++    await waitFor(() =>
++      expect(get.mock.calls.some(([url]) => url.startsWith('/api/convos?'))).toBe(true),
++    );
++    expect(get.mock.calls.some(([url]) => url.startsWith('/api/messages/'))).toBe(false);
++  });
++
+   it('keeps /workspace/* collapsed at rail width while /api/config is pending, then re-enables transitions after settle', async () => {
+     const configDeferred = createDeferred<TStartupConfig>();
+     setupHttpMocks({ configResponse: configDeferred.promise });
